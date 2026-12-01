@@ -103,6 +103,16 @@ export function continueProposalCheckout(sessionId: string, priceChanged: boolea
   write({ ...EMPTY, sessionId, proposalPriceChanged: priceChanged });
 }
 
+/**
+ * Opens the payment step for a booking that already exists and still waits for
+ * payment (e.g. after a cancelled or failed Razorpay attempt). The signed-in
+ * customer's bearer token is used; the amount is read from the booking itself.
+ * No checkout session, hold or booking is created again.
+ */
+export function continueBookingPayment(bookingId: string): void {
+  write({ ...EMPTY, bookingId });
+}
+
 export function clearCheckoutState(): void {
   write(null);
 }

@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { useState } from "react";
 
 import { CharterSummaryCard } from "@/components/user/charter-summary-card";
 import { SERIF } from "@/components/user/marina-chrome";
@@ -42,8 +43,11 @@ import {
   charterDayText,
   CUSTOMER_STATUS_LABELS,
   isUpcomingBooking,
+  lastPaymentAttemptNote,
+  payableBookingId,
   shortStatus,
 } from "../utils/booking-view";
+import { PayNowButton } from "./pay-now-button";
 
 /** "Astra One" with its second word in the serif face, as in the Figma. */
 function YachtName({ name, className }: { name: string; className?: string }) {
@@ -186,6 +190,10 @@ function UpcomingBooking({ booking, yacht }: BodyProps) {
   const isUnderReview = request?.status === "pending";
   const extras = onBoard(booking);
   const hasInvoice = booking.invoice !== null;
+  // Read once: the backend's deadline still decides when Pay now is pressed.
+  const [openedAt] = useState(() => Date.now());
+  const payBookingId = payableBookingId(booking, openedAt);
+  const attemptNote = payBookingId ? lastPaymentAttemptNote(booking.payment_status) : null;
 
   return (
     <>
@@ -289,7 +297,15 @@ function UpcomingBooking({ booking, yacht }: BodyProps) {
             </AccountNotice>
           ) : null}
 
+          {payBookingId ? (
+            <AccountNotice label="Awaiting payment" className="mt-5">
+              {attemptNote ?? "Your charter is held and waiting for payment."} It’s booked once
+              payment succeeds.
+            </AccountNotice>
+          ) : null}
+
           <div className="mt-5 flex flex-col items-start gap-4">
+            {payBookingId ? <PayNowButton bookingId={payBookingId} /> : null}
             {hasInvoice ? (
               <Link
                 href={userRoutes.accountBookingInvoice(booking.reference)}

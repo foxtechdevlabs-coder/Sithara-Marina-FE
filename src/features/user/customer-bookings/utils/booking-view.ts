@@ -15,6 +15,54 @@ export const CUSTOMER_STATUS_LABELS: Record<BookingStatus, string> = {
   no_show: "Not attended",
 };
 
+/** A `pending_payment` booking whose time to pay has ended: nothing is reserved or charged. */
+export const PAYMENT_TIME_ENDED_LABEL = "Payment time ended · not booked";
+
+interface PayableBooking {
+  id: string;
+  status: BookingStatus;
+  /** While `pending_payment`, the deadline for paying; null once the slot was released. */
+  hold_expires_at: string | null;
+  charter?: { lead_booking_id: string } | null;
+}
+
+/** True while the booking waits for payment and its hold (the backend's deadline) is live. */
+export const canPayNow = (booking: PayableBooking, now = Date.now()) =>
+  booking.status === "pending_payment" &&
+  booking.hold_expires_at !== null &&
+  Date.parse(booking.hold_expires_at) > now;
+
+/**
+ * The booking to pay for, or null when it can't be paid now. A multi-day charter
+ * is paid once, on its first day (`charter.lead_booking_id`).
+ */
+export function payableBookingId(booking: PayableBooking, now = Date.now()): string | null {
+  if (!canPayNow(booking, now)) return null;
+  return booking.charter?.lead_booking_id ?? booking.id;
+}
+
+/** The status line, telling a booking that can still be paid from one whose time ran out. */
+export function bookingStatusLabel(booking: PayableBooking, now = Date.now()): string {
+  if (booking.status === "pending_payment" && !canPayNow(booking, now)) {
+    return PAYMENT_TIME_ENDED_LABEL;
+  }
+  return CUSTOMER_STATUS_LABELS[booking.status];
+}
+
+/** What the latest payment attempt says, for a booking still waiting for payment. */
+export function lastPaymentAttemptNote(paymentStatus: BookingDetail["payment_status"]): string | null {
+  switch (paymentStatus) {
+    case "failed":
+      return "Your last payment attempt didn’t go through. You can pay again before your hold ends.";
+    case "cancelled":
+      return "Your last payment attempt was cancelled. You can pay again before your hold ends.";
+    case "processing":
+      return "A payment may still be on its way. If it was taken, your booking confirms shortly.";
+    default:
+      return null;
+  }
+}
+
 /** "Confirmed · Paid" → "Confirmed". */
 export const shortStatus = (status: BookingStatus) =>
   CUSTOMER_STATUS_LABELS[status].split(" · ")[0];

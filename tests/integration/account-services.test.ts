@@ -168,6 +168,31 @@ describe("cancellations", () => {
     expect(list.total).toBe(31);
   });
 
+  it("pages My Bookings with the backend's own paging", async () => {
+    const { listMyBookings } = await import("@/services/user/customer-bookings.service");
+    const calls = stub({ items: [], total: 12, page: 3, limit: 5 });
+
+    const page = await listMyBookings("past", undefined, { page: 3, limit: 5 });
+
+    const url = new URL(calls[0]?.url ?? "");
+    expect(url.pathname).toBe("/me/bookings");
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      timeframe: "past",
+      page: "3",
+      limit: "5",
+    });
+    expect(page).toEqual({ items: [], total: 12, page: 3, limit: 5 });
+  });
+
+  it("without paging, My Bookings asks for the first page of up to 100 (overview and help pages)", async () => {
+    const { listMyBookings } = await import("@/services/user/customer-bookings.service");
+    const calls = stub({ items: [], total: 0, page: 1, limit: 100 });
+    await listMyBookings("upcoming");
+    const url = new URL(calls[0]?.url ?? "");
+    expect(url.searchParams.get("page")).toBe("1");
+    expect(url.searchParams.get("limit")).toBe("100");
+  });
+
   it("sends no status for All", async () => {
     const { getCancellationRequests } = await cancellations();
     const calls = stub({ items: [], total: 0, page: 1, limit: 10 });

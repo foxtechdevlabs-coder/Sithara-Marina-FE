@@ -3,6 +3,7 @@
 import { ArrowRight } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
+import { useState } from "react";
 
 import {
   Card,
@@ -10,6 +11,7 @@ import {
   MetaLines,
   primaryButtonClass,
   primaryButtonStyle,
+  secondaryButtonClass,
   StatusChip,
 } from "@/features/user/account/components/account-ui";
 import {
@@ -21,7 +23,8 @@ import { userRoutes } from "@/constants/routes";
 import type { BookingSummary } from "@/services/user/customer-bookings.service";
 
 import { useYachtInfo } from "../hooks/use-yacht-info";
-import { charterDayText, CUSTOMER_STATUS_LABELS } from "../utils/booking-view";
+import { bookingStatusLabel, charterDayText, payableBookingId } from "../utils/booking-view";
+import { PayNowButton } from "./pay-now-button";
 
 /** A booking in the "My bookings" list: title, details, photo, status and its link. */
 export function BookingCard({
@@ -38,6 +41,9 @@ export function BookingCard({
   status?: string;
 }) {
   const yacht = useYachtInfo(booking.yacht.slug);
+  // Read once: the backend's deadline still decides when Pay now is pressed.
+  const [openedAt] = useState(() => Date.now());
+  const payBookingId = payableBookingId(booking, openedAt);
 
   return (
     <Card as="article">
@@ -71,16 +77,26 @@ export function BookingCard({
         </div>
       ) : null}
       <StatusChip className="mt-3" tone={status ? "pearl" : "forest"}>
-        {status ?? CUSTOMER_STATUS_LABELS[booking.status]}
+        {status ?? bookingStatusLabel(booking, openedAt)}
       </StatusChip>
-      <Link
-        href={userRoutes.accountBooking(booking.reference)}
-        className={`${primaryButtonClass} mt-2`}
-        style={primaryButtonStyle}
-      >
-        {actionLabel}
-        <ArrowRight aria-hidden="true" strokeWidth={1.5} className="size-3.5" />
-      </Link>
+      {payBookingId ? (
+        // Still waiting for payment on a live hold (e.g. a cancelled or failed attempt).
+        <div className="mt-2 flex flex-col items-start gap-3 sm:flex-row sm:items-center">
+          <PayNowButton bookingId={payBookingId} />
+          <Link href={userRoutes.accountBooking(booking.reference)} className={secondaryButtonClass}>
+            {actionLabel}
+          </Link>
+        </div>
+      ) : (
+        <Link
+          href={userRoutes.accountBooking(booking.reference)}
+          className={`${primaryButtonClass} mt-2`}
+          style={primaryButtonStyle}
+        >
+          {actionLabel}
+          <ArrowRight aria-hidden="true" strokeWidth={1.5} className="size-3.5" />
+        </Link>
+      )}
     </Card>
   );
 }

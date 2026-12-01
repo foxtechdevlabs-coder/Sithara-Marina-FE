@@ -78,7 +78,7 @@ describe("what an accepted proposal offers next", () => {
     expect(proposalNextStep(accepted({}))).toEqual({ kind: "checkout", sessionId: "cs-1" });
   });
 
-  it("a live hold waiting for payment: pay now", () => {
+  it("a live hold waiting for payment (e.g. after a cancelled attempt): pay that booking, not its checkout again", () => {
     expect(
       proposalNextStep(
         accepted({
@@ -87,19 +87,45 @@ describe("what an accepted proposal offers next", () => {
           booking_awaiting_payment: true,
         }),
       ),
-    ).toEqual({ kind: "pay", sessionId: "cs-1" });
+    ).toEqual({ kind: "pay", bookingId: "b-1" });
   });
 
-  it("a hold that ended unpaid: status only, no way to pay", () => {
+  it("pays the booking even without the session id: the payment needs only the booking", () => {
+    expect(
+      proposalNextStep(
+        accepted({
+          checkout_session_id: null,
+          booking_id: "b-1",
+          booking_status: "pending_payment",
+          booking_awaiting_payment: true,
+        }),
+      ),
+    ).toEqual({ kind: "pay", bookingId: "b-1" });
+  });
+
+  it("a hold that ended unpaid: back to the same checkout to hold again, never to pay the ended booking", () => {
+    expect(
+      proposalNextStep(
+        accepted({
+          booking_id: "b-1",
+          booking_status: "pending_payment",
+          booking_awaiting_payment: false,
+        }),
+      ),
+    ).toEqual({ kind: "checkout", sessionId: "cs-1", holdEnded: true });
+  });
+
+  it("a hold that ended unpaid with no session: says so, without a link to a booking that's gone", () => {
     const next = proposalNextStep(
       accepted({
+        checkout_session_id: null,
         booking_id: "b-1",
         booking_status: "pending_payment",
         booking_awaiting_payment: false,
       }),
     );
-    expect(next.kind).toBe("booking");
-    expect(next).toMatchObject({ bookingId: "b-1", label: "Hold ended · not booked" });
+    expect(next).toMatchObject({ kind: "ended", label: "Hold ended · not booked" });
+    expect(next).not.toHaveProperty("bookingId");
   });
 
   it("paid, completed, cancelled, refunded or no-show: the booking status", () => {

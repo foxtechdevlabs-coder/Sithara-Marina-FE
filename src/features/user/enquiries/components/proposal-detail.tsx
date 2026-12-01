@@ -32,6 +32,7 @@ import {
   minutesBetween,
 } from "@/features/user/account/utils/account-format";
 import { continueProposalCheckout } from "@/features/user/checkout/utils/checkout-store";
+import { payExistingBooking } from "@/features/user/payments/utils/pay-intent";
 import { useYachtInfo } from "@/features/user/customer-bookings/hooks/use-yacht-info";
 import { userRoutes } from "@/constants/routes";
 import { useApiQuery } from "@/hooks/use-api-query";
@@ -103,15 +104,29 @@ export function proposalLength(p: Proposal): { name: string; duration: string | 
 
 /**
  * What an accepted proposal offers next, from the booking the backend reports:
- * no booking yet → back to checkout; a live hold waiting for payment → pay; any
- * other booking → its status only. `booking_status` stays `pending_payment`
- * after a hold ends unpaid, so only `booking_awaiting_payment` allows paying.
+ * - no booking yet → checkout, on the session the backend started;
+ * - a booking waiting for payment on a live hold (`booking_awaiting_payment`,
+ *   e.g. after a cancelled or failed attempt) → pay that booking. Its payment
+ *   step reads the amount from the booking and reuses the open attempt; the
+ *   session's review page would place a hold and create a booking again;
+ * - a hold that ended unpaid → the checkout again, which can hold the charter
+ *   anew on the same session (the backend then makes a new booking); nothing
+ *   to pay, and the old booking is no longer shown in the account;
+ * - any other booking → its status, with a link to it.
+ * `booking_status` stays `pending_payment` after a hold ends unpaid, so only
+ * `booking_awaiting_payment` allows paying.
  */
 export type ProposalNextStep =
   | { kind: "none" }
-  | { kind: "checkout"; sessionId: string }
-  | { kind: "pay"; sessionId: string }
+  | { kind: "checkout"; sessionId: string; holdEnded?: true }
+  | { kind: "pay"; bookingId: string }
+  | { kind: "ended"; label: string; text: string }
   | { kind: "booking"; bookingId: string; label: string; text: string };
+
+const HOLD_ENDED = {
+  label: "Hold ended · not booked",
+  text: "Payment wasn’t completed before the hold on this charter ended, so it isn’t booked and nothing was charged. Ask our concierge for a new proposal.",
+};
 
 const BOOKING_STATUS_VIEW: Record<string, { label: string; text: string }> = {
   confirmed: {
@@ -119,10 +134,6 @@ const BOOKING_STATUS_VIEW: Record<string, { label: string; text: string }> = {
     text: "Your payment was received and the charter is booked.",
   },
   completed: { label: "Charter completed", text: "This charter has taken place. Thank you." },
-  pending_payment: {
-    label: "Hold ended · not booked",
-    text: "Payment wasn’t completed before the hold on this charter ended, so it isn’t booked and nothing was charged. Ask our concierge for a new proposal.",
-  },
   cancelled: { label: "Booking cancelled", text: "This booking was cancelled." },
   refunded: { label: "Booking refunded", text: "This booking was refunded." },
   no_show: { label: "Marked as no-show", text: "This charter was marked as a no-show." },
@@ -135,10 +146,11 @@ export function proposalNextStep(p: Proposal): ProposalNextStep {
       ? { kind: "checkout", sessionId: p.checkout_session_id }
       : { kind: "none" };
   }
-  if (p.booking_awaiting_payment) {
+  if (p.booking_awaiting_payment) return { kind: "pay", bookingId: p.booking_id };
+  if (p.booking_status === "pending_payment") {
     return p.checkout_session_id
-      ? { kind: "pay", sessionId: p.checkout_session_id }
-      : { kind: "none" };
+      ? { kind: "checkout", sessionId: p.checkout_session_id, holdEnded: true }
+      : { kind: "ended", ...HOLD_ENDED };
   }
   const view = BOOKING_STATUS_VIEW[p.booking_status ?? ""] ?? {
     label: "Booking",
@@ -220,8 +232,10 @@ function ProposalBody({
         {PROPOSAL_STATUS_LABELS[proposal.status]}
       </StatusChip>
 
-      <div className="mt-8 grid gap-10 xl:grid-cols-[minmax(0,1fr)_minmax(0,21.5rem)] xl:gap-8">
-        <article className="min-w-0">
+      {/* Details, then the decision, on the left; the summary card spans both on the
+          right, so nothing waits below the (tall) card. Phones: details, card, decision. */}
+      <div className="mt-8 grid gap-8 xl:grid-cols-[minmax(0,1fr)_minmax(0,21.5rem)] xl:grid-rows-[auto_1fr] xl:gap-x-8 xl:gap-y-8">
+        <article className="min-w-0 xl:col-start-1 xl:row-start-1">
           <DetailRows
             rows={[
               { label: "Yacht", value: proposal.yacht?.name ?? "Charter" },
@@ -274,7 +288,7 @@ function ProposalBody({
           ) : null}
         </article>
 
-        <div className="min-w-0">
+        <div className="min-w-0 xl:col-start-2 xl:row-span-2 xl:row-start-1 xl:self-start">
           <CharterSummaryCard
             tone="dark"
             yachtName={proposal.yacht?.name ?? "Charter"}
@@ -315,10 +329,10 @@ function ProposalBody({
             note="All amounts in INR. The price is checked again when you accept and at checkout."
           />
         </div>
-      </div>
 
+        <div className="flex min-w-0 flex-col items-stretch gap-8 xl:col-start-1 xl:row-start-2">
       {decision.kind === "follow-up" ? (
-        <AccountNotice label="Thank you — proposal accepted" className="mt-8">
+        <AccountNotice label="Thank you — proposal accepted">
           Our concierge will contact you to complete your booking.
           {decision.priceChanged
             ? " Today’s price differs from the proposal; we will confirm it with you."
@@ -327,14 +341,14 @@ function ProposalBody({
       ) : null}
 
       {decision.kind === "declined" ? (
-        <AccountNotice label="You’ve declined this proposal" className="mt-8">
+        <AccountNotice label="You’ve declined this proposal">
           Thank you for letting us know. No booking has been made. Our concierge can prepare another
           proposal for you: reply to them or send a new enquiry.
         </AccountNotice>
       ) : null}
 
       {next.kind === "booking" ? (
-        <AccountNotice label={next.label} className="mt-8">
+        <AccountNotice label={next.label}>
           {next.text}
           <span className="mt-4 block">
             <Link
@@ -349,16 +363,31 @@ function ProposalBody({
         </AccountNotice>
       ) : null}
 
+      {next.kind === "ended" ? (
+        <AccountNotice label={next.label}>
+          {next.text}
+        </AccountNotice>
+      ) : null}
+
       {next.kind === "checkout" || next.kind === "pay" ? (
-        <AccountNotice label="Proposal accepted" className="mt-8">
+        <AccountNotice
+          label={next.kind === "checkout" && next.holdEnded ? "Hold ended · not booked" : "Proposal accepted"}
+        >
           {next.kind === "pay"
             ? "Your charter is held and waiting for payment. It’s booked once payment succeeds."
-            : "Continue to checkout to hold the charter and pay; it’s booked only once payment succeeds."}
+            : next.holdEnded
+              ? "Your earlier hold ended before payment, so nothing was charged. Continue to checkout to hold the charter again and pay. If it’s no longer available, our concierge can send a new proposal."
+              : "Continue to checkout to hold the charter and pay; it’s booked only once payment succeeds."}
           <span className="mt-4 block">
             <button
               type="button"
               onClick={() => {
-                continueProposalCheckout(next.sessionId, false);
+                if (next.kind === "pay") {
+                  // The existing booking's payment: its amount, its open attempt.
+                  payExistingBooking(next.bookingId);
+                } else {
+                  continueProposalCheckout(next.sessionId, false);
+                }
                 router.push(userRoutes.checkout);
               }}
               className={primaryButtonClass}
@@ -372,7 +401,7 @@ function ProposalBody({
       ) : null}
 
       {isOpen ? (
-        <section aria-labelledby={`${id}-decide`} className="mt-10 max-w-[40rem]">
+        <section aria-labelledby={`${id}-decide`} className="max-w-[40rem]">
           <CardTitle>
             <span id={`${id}-decide`}>Your decision</span>
           </CardTitle>
@@ -436,13 +465,15 @@ function ProposalBody({
         </section>
       ) : null}
 
-      <div className={cx(buttonRowClass, "mt-8")}>
+      <div className={buttonRowClass}>
         <Link
           href={userRoutes.accountEnquiry(proposal.enquiry_reference)}
           className={secondaryButtonClass}
         >
           Back to enquiry
         </Link>
+      </div>
+        </div>
       </div>
     </>
   );
