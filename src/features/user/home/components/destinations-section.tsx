@@ -8,8 +8,10 @@ import { cx } from "@/lib/cx";
 import { ROUND_BUTTON_GRADIENT } from "./round-button";
 import { Reveal } from "@/components/shared/reveal";
 
-// Content from the design reference. Add destinations here; one indicator
-// is shown per entry.
+// Content from the design reference. The indicators show one per entry, and
+// only when there is more than one: a single destination has nothing to move to.
+// Adding destinations also needs a way to switch between them (activeIndex is
+// fixed at 0 here), so the indicators never promise navigation that isn't there.
 const DESTINATIONS = [
   {
     name: "Kerala Backwaters",
@@ -18,32 +20,6 @@ const DESTINATIONS = [
     season: "October – March",
     image: "/images/home/ee3baf285fd2df3e8d025c83a33e9e172cfa59d9.png",
     imageAlt: "A white motor yacht cruising palm-lined Kerala backwaters at sunset",
-  },
-  // DUMMY entries so the indicator shows four destinations, as in the Figma.
-  // Replace with real content (and images) once it is ready.
-  {
-    name: "Lakshadweep Islands",
-    description: "Coral atolls, clear lagoons, and days measured by the tide.",
-    duration: "4–7 nights",
-    season: "October – May",
-    image: "/images/home/ee3baf285fd2df3e8d025c83a33e9e172cfa59d9.png",
-    imageAlt: "Lakshadweep Islands",
-  },
-  {
-    name: "The Malabar Coast",
-    description: "Spice-route harbours, golden beaches, and long sunsets at sea.",
-    duration: "2–4 nights",
-    season: "November – March",
-    image: "/images/home/ee3baf285fd2df3e8d025c83a33e9e172cfa59d9.png",
-    imageAlt: "The Malabar Coast",
-  },
-  {
-    name: "The Maldives",
-    description: "A little beyond: turquoise water and islands made for slow days.",
-    duration: "5–7 nights",
-    season: "November – April",
-    image: "/images/home/ee3baf285fd2df3e8d025c83a33e9e172cfa59d9.png",
-    imageAlt: "The Maldives",
   },
 ] as const;
 
@@ -57,7 +33,8 @@ const DESTINATIONS = [
  */
 export function DestinationsSection() {
   const activeIndex = 0;
-  const destination = DESTINATIONS[activeIndex];
+  const destinations: readonly (typeof DESTINATIONS)[number][] = DESTINATIONS;
+  const destination = destinations[activeIndex]!;
 
   return (
     <section
@@ -103,23 +80,25 @@ export function DestinationsSection() {
           />
         </div>
 
-        <ol
-          aria-label="Destinations"
-          className="absolute top-[38%] right-4 flex md:top-[44%] flex-col gap-[1.1875rem] lg:top-[calc(var(--r)*377)] lg:right-[calc(var(--r)*28)] lg:gap-[calc(var(--r)*19)]"
-        >
-          {DESTINATIONS.map((item, index) => (
-            <li
-              key={item.name}
-              aria-current={index === activeIndex ? "true" : undefined}
-              className={cx(
-                "size-[0.4375rem] lg:size-[max(calc(var(--r)*7),5px)]",
-                index === activeIndex ? "bg-white" : "bg-white/45",
-              )}
-            >
-              <span className="sr-only">{item.name}</span>
-            </li>
-          ))}
-        </ol>
+        {destinations.length > 1 && (
+          <ol
+            aria-label="Destinations"
+            className="absolute top-[38%] right-4 flex md:top-[44%] flex-col gap-[1.1875rem] lg:top-[calc(var(--r)*377)] lg:right-[calc(var(--r)*28)] lg:gap-[calc(var(--r)*19)]"
+          >
+            {destinations.map((item, index) => (
+              <li
+                key={item.name}
+                aria-current={index === activeIndex ? "true" : undefined}
+                className={cx(
+                  "size-[0.4375rem] lg:size-[max(calc(var(--r)*7),5px)]",
+                  index === activeIndex ? "bg-white" : "bg-white/45",
+                )}
+              >
+                <span className="sr-only">{item.name}</span>
+              </li>
+            ))}
+          </ol>
+        )}
 
         <article className="bg-surface absolute inset-x-3.5 bottom-3.5 grid grid-cols-[1fr_auto] gap-x-4 p-4 sm:p-6 md:inset-x-6 md:bottom-6 lg:inset-x-[calc(var(--r)*24)] lg:bottom-[calc(var(--r)*26)] lg:min-h-[calc(var(--r)*200)] lg:pt-[calc(var(--r)*36)] lg:pr-[calc(var(--r)*24)] lg:pb-[calc(var(--r)*20)] lg:pl-[calc(var(--r)*24)]">
           <div className="col-span-2 md:col-span-1">
