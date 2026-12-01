@@ -26,7 +26,13 @@ const enquiry = {
   status: "new",
   yacht: { id: "y-1", name: "Astra One", slug: "astra-one" },
   preferred_date: "2026-12-20",
+  end_date: null,
+  days: 1,
+  preferred_start_time: null,
+  preferred_end_time: null,
   guests: 8,
+  duration_minutes: null,
+  expected_amount: null,
   destinations: [],
   occasion: null,
   budget: null,
@@ -45,6 +51,8 @@ const enquiry = {
 const pricing = {
   currency: "INR",
   charter_amount: 12_500_000,
+  standard_amount: 12_500_000 as number | null,
+  special_price: false,
   addons: [],
   addons_amount: 0,
   subtotal: 12_500_000,
@@ -63,6 +71,9 @@ const proposal = (over: Partial<Proposal> = {}): Proposal => ({
   slot_type_name: "4 hours",
   duration_minutes: null,
   date: "2026-12-20",
+  end_date: null,
+  days: 1,
+  dates: ["2026-12-20"],
   start_time: "16:00",
   end_time: "20:00",
   guests: 8,
@@ -75,6 +86,9 @@ const proposal = (over: Partial<Proposal> = {}): Proposal => ({
   decided_at: null,
   decision_comment: null,
   checkout_session_id: null,
+  booking_id: null,
+  booking_status: null,
+  booking_awaiting_payment: false,
   created_at: "2026-11-01T00:00:00.000Z",
   ...over,
 });
@@ -94,17 +108,69 @@ describe("proposal form", () => {
     expect([d.yachtId, d.date, d.guests, d.length]).toEqual(["y-1", "2026-12-20", "8", "custom"]);
   });
 
-  it("keeps a package draft a package: saving sends no length, so the backend keeps it", () => {
+  it("keeps a package draft a package, on its standard price", () => {
     const d = proposalDraft(enquiry, proposal());
     expect([d.length, d.slotTypeId, d.hours, d.minutes]).toEqual(["package", "s-4", "4", "0"]);
     expect(proposalErrors({ ...d, startTime: "16:00" }, { ...ctx, packageFound: true })).toEqual(
       {},
     );
     const body = proposalPatch({ ...d, guests: "10" });
-    expect(body).toMatchObject({ guests: 10 });
-    expect(body).not.toHaveProperty("slot_type_id");
+    expect(body).toMatchObject({ guests: 10, slot_type_id: "s-4", end_date: null });
     expect(body).not.toHaveProperty("duration_minutes");
     expect(body).not.toHaveProperty("charter_amount");
+  });
+
+  it("a super admin sets a special price on a package; others keep it as it is", () => {
+    const saved = proposal({
+      pricing: { ...pricing, charter_amount: 10_000_000, special_price: true },
+    });
+    const d = proposalDraft(enquiry, saved);
+    expect([d.specialPrice, d.charter]).toEqual([true, "100000"]);
+    // Super admin: the package with its special price.
+    expect(proposalPatch({ ...d, charter: "90000" }, true)).toMatchObject({
+      slot_type_id: "s-4",
+      charter_amount: 9_000_000,
+    });
+    // Unticked: back on the standard price.
+    const standard = proposalPatch({ ...d, specialPrice: false }, true);
+    expect(standard).toMatchObject({ slot_type_id: "s-4" });
+    expect(standard).not.toHaveProperty("charter_amount");
+    // Anyone else: no length sent, so the special price a super admin set is kept.
+    const other = proposalPatch(d, false);
+    expect(other).not.toHaveProperty("slot_type_id");
+    expect(other).not.toHaveProperty("charter_amount");
+    // A special price needs an amount.
+    expect(
+      proposalErrors({ ...d, charter: "", startTime: "16:00" }, { ...ctx, canCustom: true })
+        .charter,
+    ).toBe("Enter the special price.");
+  });
+
+  it("proposes several days: the last day is sent, one day sends none", () => {
+    const d = { ...proposalDraft(enquiry), hours: "4", charter: "300000", startTime: "09:00" };
+    expect(proposalInput({ ...d, days: "3" })).toMatchObject({
+      date: "2026-12-20",
+      end_date: "2026-12-22",
+      start_time: "09:00",
+    });
+    expect(proposalInput({ ...d, days: "1" })).not.toHaveProperty("end_date");
+    expect(proposalPatch({ ...d, days: "1" })).toMatchObject({ end_date: null });
+    expect(proposalErrors({ ...d, days: "15" }, ctx).days).toBe(
+      "Enter a number of days from 1 to 14.",
+    );
+    expect(proposalErrors({ ...d, days: "0" }, ctx).days).toBeDefined();
+    // A saved multi-day proposal opens with its days.
+    expect(proposalDraft(enquiry, proposal({ days: 3, end_date: "2026-12-22" })).days).toBe("3");
+  });
+
+  it("starts from the customer's dates, without a start time", () => {
+    const d = proposalDraft({
+      ...enquiry,
+      end_date: "2026-12-22",
+      days: 3,
+      preferred_start_time: "09:00",
+    });
+    expect([d.date, d.days, d.startTime]).toEqual(["2026-12-20", "3", ""]);
   });
 
   it("switches a package draft to custom only when asked, with its length and price", () => {
@@ -242,7 +308,7 @@ describe("proposal wording and actions", () => {
 
   it("explains a refused custom length", () => {
     const forbidden = new ApiError("x", { kind: "http", status: 403 });
-    expect(enquiryErrorMessage(forbidden, true)).toMatch(/price override/);
+    expect(enquiryErrorMessage(forbidden, true)).toMatch(/Super Admin/);
     expect(enquiryErrorMessage(forbidden)).toMatch(/access to enquiries/);
     const notDraft = new ApiError("x", {
       kind: "http",
@@ -253,36 +319,30 @@ describe("proposal wording and actions", () => {
   });
 });
 
-describe("custom length within the yacht's hours", () => {
+describe("no start time: charters are booked in days", () => {
   const d = {
     ...proposalDraft(enquiry),
     length: "custom" as const,
-    hours: "3",
+    hours: "6",
     minutes: "0",
     charter: "90000",
-    startTime: "16:00",
   };
-  const hours = { opens: "05:00", closes: "19:00" };
 
-  it("accepts a length that ends by closing time", () => {
-    expect(proposalErrors(d, { ...ctx, hours })).toEqual({});
+  it("has no start time to fill in and no yacht-hours check", () => {
+    expect(d.startTime).toBe("");
+    expect(proposalErrors(d, ctx)).toEqual({});
+    expect(proposalErrors({ ...d, hours: "14" }, ctx)).toEqual({});
   });
 
-  it("refuses one that runs past closing, or starts before opening", () => {
-    expect(proposalErrors({ ...d, hours: "4" }, { ...ctx, hours }).hours).toMatch(
-      /return at 20:00, after the yacht’s operating hours end \(19:00\)/,
-    );
-    expect(proposalErrors({ ...d, startTime: "04:30" }, { ...ctx, hours }).start).toMatch(
-      /start at 05:00/,
-    );
+  it("starts a new proposal at the yacht's opening time, or 05:00 without hours", () => {
+    expect(proposalInput(d, true, "08:00").start_time).toBe("08:00");
+    expect(proposalInput(d, true, null).start_time).toBe("05:00");
   });
 
-  it("isn't checked for a package, or when the yacht has no hours set", () => {
-    const pkg = { ...d, length: "package" as const, slotTypeId: "s-4", startTime: "18:00" };
-    expect(proposalErrors(pkg, { ...ctx, hours })).toEqual({});
-    expect(
-      proposalErrors({ ...d, hours: "8" }, { ...ctx, hours: { opens: null, closes: null } }),
-    ).toEqual({});
+  it("sends no start time when a draft is saved, so it keeps its own", () => {
+    expect(proposalPatch(proposalDraft(enquiry, proposal()), true)).not.toHaveProperty(
+      "start_time",
+    );
   });
 });
 
@@ -347,7 +407,13 @@ describe("everything the customer sent", () => {
       Object.fromEntries(enquiryFacts({ ...enquiry, context }).request);
     expect(rows({ days: 3 })["Number of days"]).toBe("3 days");
     expect(rows({ days: 1 })["Number of days"]).toBe("1 day");
-    expect(rows({})["Number of days"]).toBe("Not given");
+    // The backend's `days`: 1 for a dated enquiry without an end date, null without a date.
+    expect(rows({})["Number of days"]).toBe("1 day");
+    expect(
+      Object.fromEntries(enquiryFacts({ ...enquiry, days: null, context: {} }).request)[
+        "Number of days"
+      ],
+    ).toBe("Not given");
     // Shown once, not repeated among the other choices.
     expect(
       enquiryFacts({ ...enquiry, context: { days: 3 } }).request.filter(([t]) => t === "Days"),

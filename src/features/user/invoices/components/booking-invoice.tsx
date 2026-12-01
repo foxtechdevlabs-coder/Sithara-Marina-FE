@@ -269,9 +269,22 @@ function InvoiceBody({
         </ul>
 
         <dl className="mt-7 grid gap-1.5 text-[13px] sm:grid-cols-[68%_1fr] sm:px-3">
-          <dt className="text-body text-[12px]">{isPast ? "Total paid" : "Total"}</dt>
+          {invoice.refunded_paise > 0 ? (
+            <>
+              <dt className="text-body text-[12px]">Refunded (incl. GST)</dt>
+              <dd className="text-navy-ink text-[15px]">− {amount(invoice.refunded_paise)}</dd>
+            </>
+          ) : null}
+          <dt className="text-body text-[12px]">
+            {invoice.refunded_paise > 0 ? "Total after refunds" : isPast ? "Total paid" : "Total"}
+          </dt>
           <dd className="text-navy-ink text-[15px]">{amount(invoice.total_amount_paise)}</dd>
         </dl>
+        {invoice.revises_invoice_id ? (
+          <p className="text-body mt-3 text-[11px] leading-relaxed sm:px-3">
+            This revised invoice replaces the earlier one after a refund.
+          </p>
+        ) : null}
         {paidLabel ? <StatusChip className="mt-5 sm:ml-3">{paidLabel}</StatusChip> : null}
         {isPast ? null : (
           <p className="text-body mt-4 text-[11px] leading-relaxed sm:px-3">

@@ -42,6 +42,11 @@ export function SessionEditor({ session, checkoutToken, onSaved, onCancel }: Ses
   const [quantities, setQuantities] = useState<Record<string, number>>(() =>
     Object.fromEntries(session.addons.map((addon) => [addon.addon_id, addon.quantity])),
   );
+  // A multi-day charter (from a proposal) needs the days each add-on is for: one
+  // already chosen keeps its days, a new one is for every day of the charter.
+  const charterDays = session.slot.dates.length > 1 ? session.slot.dates : null;
+  const daysOf = (addonId: string) =>
+    session.addons.find((addon) => addon.addon_id === addonId)?.dates ?? charterDays ?? [];
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const inFlight = useRef(false);
@@ -74,7 +79,11 @@ export function SessionEditor({ session, checkoutToken, onSaved, onCancel }: Ses
             ...(agreedProposal ? {} : { guests }),
             addons: Object.entries(quantities)
               .filter(([, quantity]) => quantity > 0)
-              .map(([addon_id, quantity]) => ({ addon_id, quantity })),
+              .map(([addon_id, quantity]) =>
+                charterDays
+                  ? { addon_id, quantity, dates: daysOf(addon_id) }
+                  : { addon_id, quantity },
+              ),
             contact: {
               ...contact.data,
               special_requests: contact.data.special_requests || null,
@@ -120,6 +129,9 @@ export function SessionEditor({ session, checkoutToken, onSaved, onCancel }: Ses
               <p className="text-[16px] leading-[24px]">{addon.name}</p>
               <p className="text-[14px] leading-[20px] text-[#7a7f85]">
                 {formatMinorUnits(addon.price, addons.data?.currency ?? "INR")} · excl. GST
+                {charterDays
+                  ? ` · per day, for ${daysOf(addon.id).length} of your ${charterDays.length} days`
+                  : ""}
               </p>
             </div>
             <QuantityStepper

@@ -193,6 +193,14 @@ function RescheduleForm({ booking: b }: { booking: BookingDetail }) {
         title="A new time on the water."
         subtitle={`Reschedule ${b.reference} without losing the original booking record.`}
       />
+      {b.charter && (
+        <Notice className="mt-[20px] lg:max-w-[880px]">
+          This is day {b.charter.days.findIndex((day) => day.booking_id === b.id) + 1} of the{" "}
+          {b.charter.days.length}-day charter {b.charter.reference}. A reschedule moves the whole
+          charter: the date you choose becomes the new first day, and the start time applies to
+          every day.
+        </Notice>
+      )}
 
       <form onSubmit={save} noValidate>
         <Card title="Current departure" className="mt-[24px] lg:mt-[30px] lg:max-w-[880px]">

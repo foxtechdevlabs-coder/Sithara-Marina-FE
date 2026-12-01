@@ -37,14 +37,25 @@ within the yacht's operating hours (`opens_at`–`closes_at`); the backend also 
 hours. A new proposal is pre-filled from the enquiry: yacht, date, guests, and the customer's
 requested duration and expected amount.
 
-A draft or version made with a **package** stays a package: the form shows the package, keeps its
-yacht, and PATCH sends no length at all, so the backend keeps the package and prices it from the
-yacht's rates. Revising a sent package version gives a package draft. Only a super admin can switch
-it to a custom length ("Use a custom length and price instead").
+A draft or version made with a **package** stays a package: the form shows the package and keeps
+its yacht, and PATCH sends its `slot_type_id`, so the backend prices it from the yacht's rates
+(each day at its own rate, added up). A super admin can give it a **special price** instead
+(`charter_amount` with `slot_type_id`); unticking it sends the package alone, back on its standard
+price. Other staff send no length on a draft with a special price, so the price is kept. The
+backend drops a special price if the standard price changes before the customer accepts
+(`price_changed`). Revising a sent package version gives a package draft. Only a super admin can
+switch it to a custom length ("Use a custom length and price instead").
+
+**Several days:** "Number of days" (1–14) sends `end_date` (the last day); one day sends none
+(PATCH sends `end_date: null`). The package or length and the start time are the same every day,
+and a custom price is for every day together. When a day can't be proposed, the backend's
+`details.date` is named in the error. Add-ons aren't offered in this form; on a multi-day proposal
+each add-on needs `dates`, which the customer checkout sends (a new add-on is for every day).
 
 **Who can do what:** only a super admin creates, edits or revises a custom-length proposal (the
 API's own check is `bookings:price_override`; see the backend report). Other staff see a custom
-proposal read-only and can still review and send it; they can edit and revise package proposals.
+proposal read-only and can still review and send it; they can edit and revise package proposals,
+but not set a special price.
 
 **After acceptance:** the checkout session carries the agreed length (`slot.duration_minutes`). The
 customer checkout shows it, keeps the guest count fixed, hides "Change dates", and when the
@@ -56,9 +67,17 @@ passes `price_changed` to checkout.
 **Enquiry tab:** every field the customer sent is listed (`enquiryFacts`): expected amount, budget
 and requested duration first, then date (and whether it's flexible), guests (adults and children),
 yacht, destinations, occasion, requirements, message and any other `context` choice, plus contact
-details and account. The enquiry API has no duration or amount fields, so the website sends them in
-`context` (`duration_minutes`, `expected_amount_paise`), which the backend stores as sent. Form
-logic and request bodies: `utils/proposal-form.ts`.
+details and account. The daily length and expected amount are the enquiry's own `duration_minutes`
+and `expected_amount` (paise); enquiries sent before those fields existed carried them in `context`
+(`duration_minutes`, `expected_amount_paise`), which is still read. The website's daily length is
+one of the chosen yacht's packages. The dates are `preferred_date` to `end_date` (`days`, both
+ends counted), with the daily `preferred_start_time` and the backend's worked-out
+`preferred_end_time`. Enquiries sent before `end_date` existed carried the number of days in
+`context.days`, which is still read when there is no end date. Form logic and request bodies:
+`utils/proposal-form.ts`.
+
+**Accepted proposals:** `booking_id`, `booking_status` and `booking_awaiting_payment` show where the
+booking stands (held, paid, unpaid, cancelled). A booking is confirmed only once payment succeeds.
 
 A new draft's id is kept as soon as it is created, so a second save before the page reloads
 updates it instead of creating another.

@@ -38,7 +38,12 @@ import {
 } from "@/services/user/customer-bookings.service";
 
 import { useYachtInfo, type YachtInfo } from "../hooks/use-yacht-info";
-import { CUSTOMER_STATUS_LABELS, isUpcomingBooking, shortStatus } from "../utils/booking-view";
+import {
+  charterDayText,
+  CUSTOMER_STATUS_LABELS,
+  isUpcomingBooking,
+  shortStatus,
+} from "../utils/booking-view";
 
 /** "Astra One" with its second word in the serif face, as in the Figma. */
 function YachtName({ name, className }: { name: string; className?: string }) {
@@ -123,6 +128,54 @@ function YachtPhoto({ booking, yacht, wide }: BodyProps & { wide?: boolean }) {
   );
 }
 
+/**
+ * A day of a multi-day charter: every day is a booking of its own, while the one
+ * payment, the invoice and refunds for the whole price belong to the first day.
+ */
+function CharterDays({ booking }: { booking: Booking }) {
+  const { charter } = booking;
+  if (!charter) return null;
+  const amount = (value: number) => formatAmount(value, booking.pricing.currency);
+  const isLead = charter.lead_booking_id === booking.id;
+  return (
+    <Card title={`Your ${charter.days.length}-day charter`} className="mt-7">
+      <MetaLines
+        lines={[
+          `${charterDayText(booking)}. Each day is listed as its own booking, with the same times every day.`,
+          `Whole charter: ${amount(charter.total_amount)} incl. ${amount(charter.tax_amount)} tax, paid once${isLead ? "" : ` with booking ${charter.reference}`}.`,
+          isLead
+            ? "The invoice and any refunds for the whole charter are on this booking."
+            : `The invoice and any refunds for the whole charter are on booking ${charter.reference}.`,
+          booking.payment_status === "succeeded"
+            ? "A paid charter is cancelled one day at a time."
+            : "An unpaid charter can only be cancelled as a whole.",
+        ]}
+      />
+      <ul className="mt-4 grid gap-2 text-[13px]">
+        {charter.days.map((day, index) => (
+          <li key={day.booking_id}>
+            {day.booking_id === booking.id ? (
+              <span>
+                Day {index + 1} · {formatLongDate(day.date)} ·{" "}
+                {formatTimeRange(day.start_time, day.end_time)} · this booking
+              </span>
+            ) : (
+              <Link
+                href={userRoutes.accountBooking(day.reference)}
+                className="underline underline-offset-2"
+              >
+                Day {index + 1} · {formatLongDate(day.date)} ·{" "}
+                {formatTimeRange(day.start_time, day.end_time)} ·{" "}
+                {CUSTOMER_STATUS_LABELS[day.status as Booking["status"]] ?? day.status}
+              </Link>
+            )}
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
 /** Figma C19: details and preparation on the left, the navy charter card on the right. */
 function UpcomingBooking({ booking, yacht }: BodyProps) {
   const { slot, pricing } = booking;
@@ -157,6 +210,8 @@ function UpcomingBooking({ booking, yacht }: BodyProps) {
               ...(extras ? [{ label: "On board", value: extras }] : []),
             ]}
           />
+
+          <CharterDays booking={booking} />
 
           <Card title="Before you come aboard" className="mt-7">
             <MetaLines
@@ -206,7 +261,12 @@ function UpcomingBooking({ booking, yacht }: BodyProps) {
             prices={[
               ...(pricing.charter_amount === null
                 ? []
-                : [{ label: "Private charter", value: amount(pricing.charter_amount) }]),
+                : [
+                    {
+                      label: booking.charter ? "Private charter · this day" : "Private charter",
+                      value: amount(pricing.charter_amount),
+                    },
+                  ]),
               ...pricing.addons.map((addon) => ({
                 label: addon.quantity > 1 ? `${addon.name} · ${addon.quantity}` : addon.name,
                 value: amount(addon.amount),
@@ -298,6 +358,7 @@ function PastBooking({ booking, yacht }: BodyProps) {
             { label: "Lead guest", value: booking.contact.full_name },
           ]}
         />
+        <CharterDays booking={booking} />
         <StatusChip className="mt-6">{CUSTOMER_STATUS_LABELS[booking.status]}</StatusChip>
 
         <div className={`${buttonRowClass} mt-6`}>

@@ -21,7 +21,7 @@ import { userRoutes } from "@/constants/routes";
 import type { BookingSummary } from "@/services/user/customer-bookings.service";
 
 import { useYachtInfo } from "../hooks/use-yacht-info";
-import { CUSTOMER_STATUS_LABELS } from "../utils/booking-view";
+import { charterDayText, CUSTOMER_STATUS_LABELS } from "../utils/booking-view";
 
 /** A booking in the "My bookings" list: title, details, photo, status and its link. */
 export function BookingCard({
@@ -53,7 +53,7 @@ export function BookingCard({
           ]
             .filter(Boolean)
             .join(" · "),
-          booking.reference,
+          booking.charter ? `${booking.reference} · ${charterDayText(booking)}` : booking.reference,
         ]}
       />
       {yacht?.imageUrl ? (

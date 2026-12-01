@@ -20,13 +20,23 @@ interface Line {
   name: string;
   quantity: number;
   amount: number;
+  /** The days it is for, on a multi-day charter. */
+  dates?: string[];
 }
 
 const addonRows = (addons: Line[], currency: string): SummaryRow[] =>
   addons.map((addon) => ({
-    label: addon.quantity > 1 ? `${addon.name} × ${addon.quantity}` : addon.name,
+    label:
+      (addon.quantity > 1 ? `${addon.name} × ${addon.quantity}` : addon.name) +
+      (addon.dates && addon.dates.length > 1 ? ` · ${addon.dates.length} days` : ""),
     value: money(addon.amount, currency),
   }));
+
+/** "Sat, 20 December 2026", or "… – Mon, 22 December 2026 (3 days)" for several days. */
+const datesValue = (days: string[]) =>
+  days.length > 1
+    ? `${formatDay(days[0]!)} – ${formatDay(days[days.length - 1]!)} (${days.length} days)`
+    : formatDay(days[0]!);
 
 const taxName = (label: string, rate: number | null) =>
   rate === null ? label : `${label} (${rate}%)`;
@@ -69,12 +79,15 @@ export function SessionRows({ session }: { session: CheckoutSession }) {
   const { pricing, totals, slot } = session;
   const facts: SummaryRow[] = [
     { label: "Yacht", value: session.yacht.name },
-    { label: "Date", value: formatDay(slot.date) },
+    {
+      label: slot.dates.length > 1 ? "Dates" : "Date",
+      value: datesValue(slot.dates.length ? slot.dates : [slot.date]),
+    },
     {
       label:
-        slot.duration_minutes === null && slot.slot_type_name
+        (slot.duration_minutes === null && slot.slot_type_name
           ? `${slot.slot_type_name} charter`
-          : "Charter",
+          : "Charter") + (slot.dates.length > 1 ? ", each day" : ""),
       value: timeRange(slot.start_time, slot.end_time),
     },
     { label: "Guests", value: guestCount(session.guests) },
@@ -105,18 +118,43 @@ export function SessionRows({ session }: { session: CheckoutSession }) {
 
 /** What was booked, as the backend stored it. */
 export function BookingRows({ booking }: { booking: Booking }) {
-  const { pricing, slot } = booking;
+  const { pricing, slot, charter } = booking;
   const { currency } = pricing;
+  const facts: SummaryRow[] = [
+    { label: "Yacht", value: booking.yacht.name },
+    {
+      label: charter ? "Dates" : "Date",
+      value: datesValue(charter ? charter.days.map((day) => day.date) : [slot.date]),
+    },
+    {
+      label:
+        (slot.slot_type_name ? `${slot.slot_type_name} charter` : "Charter") +
+        (charter ? ", each day" : ""),
+      value: `${timeRange(slot.start_time, slot.end_time)} (${slot.time_zone})`,
+    },
+    { label: "Guests", value: guestCount(booking.guest_count) },
+  ];
+  // A multi-day charter: this booking's pricing is one day's part; the whole
+  // charter's totals are what was paid.
+  if (charter) {
+    return (
+      <SummaryRows
+        rows={[
+          ...facts,
+          { label: "Subtotal, every day", value: money(charter.subtotal, currency) },
+          {
+            label: taxName(pricing.tax_label, pricing.tax_rate),
+            value: money(charter.tax_amount, currency),
+          },
+          { label: "Total", value: money(charter.total_amount, currency), strong: true },
+        ]}
+      />
+    );
+  }
   return (
     <SummaryRows
       rows={[
-        { label: "Yacht", value: booking.yacht.name },
-        { label: "Date", value: formatDay(slot.date) },
-        {
-          label: slot.slot_type_name ? `${slot.slot_type_name} charter` : "Charter",
-          value: `${timeRange(slot.start_time, slot.end_time)} (${slot.time_zone})`,
-        },
-        { label: "Guests", value: guestCount(booking.guest_count) },
+        ...facts,
         ...(pricing.charter_amount === null
           ? []
           : [{ label: "Charter", value: money(pricing.charter_amount, currency) }]),

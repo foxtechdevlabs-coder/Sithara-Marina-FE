@@ -52,7 +52,11 @@ import { listStaff } from "@/services/admin/staff.service";
 import { isApiError } from "@/services/http/api-error";
 
 import {
+  bookingStateText,
+  CHARTER_DAYS_MAX,
+  dateRangeText,
   dayText,
+  daysText,
   durationText,
   enquiryErrorMessage,
   enquiryFacts,
@@ -66,12 +70,13 @@ import {
 } from "../utils/enquiry-format";
 import {
   customMinutes,
+  draftDays,
+  draftEndDate,
   MESSAGE_MAX,
   proposalDraft,
   proposalErrors,
   proposalInput,
   proposalPatch,
-  returnTime,
   TERMS_MAX,
   type ProposalCheckContext,
   type ProposalDraft,
@@ -305,6 +310,34 @@ function EnquiryTab({
   );
 }
 
+/** The form's checks in page order, with the names shown when saving is blocked. */
+const FIELD_ORDER = [
+  "yacht",
+  "date",
+  "days",
+  "slot",
+  "length",
+  "hours",
+  "charter",
+  "guests",
+  "expires",
+  "terms",
+  "message",
+] as const;
+const FIELD_LABEL: Record<(typeof FIELD_ORDER)[number], string> = {
+  yacht: "Proposed yacht",
+  date: "Departure",
+  days: "Number of days",
+  slot: "Package",
+  length: "Charter length",
+  hours: "Length",
+  charter: "Price",
+  guests: "Guests",
+  expires: "Proposal validity",
+  terms: "Exclusions and policy",
+  message: "Message to the customer",
+};
+
 /** The checks again when saving, with the validity date compared to the clock now. */
 const errorsAtSave = (draft: ProposalDraft, checks: ProposalCheckContext) =>
   proposalErrors(draft, { ...checks, now: Date.now() });
@@ -333,8 +366,11 @@ function ProposalForm({ enquiry: e, onChanged }: { enquiry: Detail; onChanged: (
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState<"" | "save" | "preview" | "revise">("");
   const [note, setNote] = useState<{ tone: "success" | "error"; text: string }>();
-  const set = <K extends keyof ProposalDraft>(k: K, v: ProposalDraft[K]) =>
+  const set = <K extends keyof ProposalDraft>(k: K, v: ProposalDraft[K]) => {
     setDraft((d) => ({ ...d, [k]: v }));
+    // A "Not saved yet" summary goes once the form changes; field messages stay until fixed.
+    setNote((n) => (n?.tone === "error" && n.text.startsWith("Not saved yet") ? undefined : n));
+  };
   // When the form opened: checks the validity date during render without reading the clock.
   const [now] = useState(() => Date.now());
 
@@ -350,22 +386,26 @@ function ProposalForm({ enquiry: e, onChanged }: { enquiry: Detail; onChanged: (
     packagesLoading: slots.loading,
     packageCount: isPackage ? 1 : 0,
     canCustom,
-    hours: slots.data ? { opens: slots.data.opens_at, closes: slots.data.closes_at } : undefined,
   };
   const problems = proposalErrors(draft, checks);
   const errors = submitted ? problems : {};
-  const returns = returnTime(draft.startTime, customMinutes(draft));
 
   // The saved version this form edits (for a package draft's name and last price).
   const saved = e.proposals.find((x) => x.id === draftId);
-  const wishes = enquiryWishes(e.context);
+  const wishes = enquiryWishes(e);
   // A custom price is typed (the whole charter before GST, no hourly calculation);
   // a package draft is re-priced by the backend from the yacht's rates when saved.
   const charter = parseRupees(draft.charter);
+  const days = draftDays(draft);
+  const lastDay = draftEndDate(draft);
   const totalText = isPackage
-    ? saved && saved.pricing.total_amount !== null
-      ? `${formatRupees(saved.pricing.total_amount)} incl. GST, as last saved`
-      : "Priced from the yacht’s package rates when saved"
+    ? draft.specialPrice && canCustom
+      ? Number.isFinite(charter) && charter > 0
+        ? `${formatRupees(charter)} + GST (special price)`
+        : "Enter the special price"
+      : saved && saved.pricing.total_amount !== null
+        ? `${formatRupees(saved.pricing.total_amount)} incl. GST, as last saved`
+        : "Priced from the yacht’s package rates when saved"
     : Number.isFinite(charter) && charter > 0
       ? `${formatRupees(charter)} + GST`
       : "Enter the charter price";
@@ -374,12 +414,32 @@ function ProposalForm({ enquiry: e, onChanged }: { enquiry: Detail; onChanged: (
     if (busy) return;
     setSubmitted(true);
     setNote(undefined);
-    if (Object.keys(errorsAtSave(draft, checks)).length) return;
+    const blocking = errorsAtSave(draft, checks);
+    if (Object.keys(blocking).length) {
+      // Never silent: say what to fix by the buttons and move to the first field,
+      // which may be far above them.
+      const first = FIELD_ORDER.find((k) => blocking[k]);
+      setNote({
+        tone: "error",
+        text: `Not saved yet. Please fix: ${FIELD_ORDER.filter((k) => blocking[k])
+          .map((k) => `${FIELD_LABEL[k]} (${blocking[k]})`)
+          .join("; ")}`,
+      });
+      const field = first ? document.getElementById(`proposal-${first}`) : null;
+      field?.scrollIntoView({ block: "center", behavior: "smooth" });
+      field?.focus({ preventScroll: true });
+      return;
+    }
+    // A new proposal starts at the yacht's opening time (the API needs a start).
+    if (!draftId && slots.loading) {
+      setNote({ tone: "error", text: "Still loading the yacht’s details. Try again in a moment." });
+      return;
+    }
     setBusy(then === "stay" ? "save" : "preview");
     try {
       const saved = draftId
-        ? await updateProposal(draftId, proposalPatch(draft))
-        : await createProposal(e.id, proposalInput(draft));
+        ? await updateProposal(draftId, proposalPatch(draft, canCustom))
+        : await createProposal(e.id, proposalInput(draft, canCustom, slots.data?.opens_at ?? null));
       setDraftId(saved.id);
       if (then === "preview") {
         router.push(adminRoutes.enquiryProposal(e.id, saved.id));
@@ -427,8 +487,9 @@ function ProposalForm({ enquiry: e, onChanged }: { enquiry: Detail; onChanged: (
           Proposal v{latest.version} · {proposalStatusLabel(latest.status)}
         </h2>
         <p className="mt-[8px] text-[12px] leading-[18px]" style={{ color: BODY }}>
-          {latest.yacht.name} · {dayText(latest.date)} · {latest.start_time}–{latest.end_time} ·{" "}
-          {proposalLengthText(latest)} · {latest.guests} guests ·{" "}
+          {latest.yacht.name} · {dateRangeText(latest.date, latest.end_date)}
+          {latest.days > 1 ? ` (${daysText(latest.days)})` : ""} · {latest.start_time}–
+          {latest.end_time} · {proposalLengthText(latest)} · {latest.guests} guests ·{" "}
           {latest.pricing.total_amount === null
             ? "total pending GST"
             : formatRupees(latest.pricing.total_amount)}
@@ -490,19 +551,32 @@ function ProposalForm({ enquiry: e, onChanged }: { enquiry: Detail; onChanged: (
       <h2 id="proposal-form" className="text-[20px] leading-[26px]">
         {draftProposal ? `Proposal v${draftProposal.version} · draft` : "New proposal"}
       </h2>
-      {/* What the customer asked for, for reference while proposing. A proposal is one
-          date with a length back the same day, and the API has no days field, so the
-          number of days is shown here, not entered. */}
+      {/* What the customer asked for, for reference while proposing (the form below
+          starts from it). */}
       <div
         aria-label="Customer’s request"
         className="mt-[12px] flex flex-wrap gap-x-[28px] gap-y-[8px] border border-[#dcdad5] bg-[#fbfaf8] px-[16px] py-[12px] text-[13px] lg:max-w-[700px]"
       >
         <p>
           <span className="block text-[11px]" style={{ color: BODY }}>
+            Customer asked for · dates
+          </span>
+          {e.preferred_date ? dateRangeText(e.preferred_date, wishes.endDate) : "Not given"}
+        </p>
+        <p>
+          <span className="block text-[11px]" style={{ color: BODY }}>
             Customer asked for · number of days
           </span>
-          {wishes.days !== null
-            ? `${wishes.days} ${wishes.days === 1 ? "day" : "days"}`
+          {wishes.days !== null ? daysText(wishes.days) : "Not given"}
+        </p>
+        <p>
+          <span className="block text-[11px]" style={{ color: BODY }}>
+            Customer asked for · daily time
+          </span>
+          {wishes.startTime
+            ? wishes.endTime
+              ? `${wishes.startTime} – ${wishes.endTime}`
+              : `from ${wishes.startTime}`
             : "Not given"}
         </p>
         <p>
@@ -513,8 +587,7 @@ function ProposalForm({ enquiry: e, onChanged }: { enquiry: Detail; onChanged: (
         </p>
         {wishes.days !== null && wishes.days > 1 && (
           <p className="w-full text-[11px]" style={{ color: BODY }}>
-            A proposal covers one date. For a stay of several days, agree the plan with the customer
-            (for example in the message below) or send one proposal per day.
+            A multi-day proposal has the same package or length and the same start time every day.
           </p>
         )}
       </div>
@@ -571,6 +644,26 @@ function ProposalForm({ enquiry: e, onChanged }: { enquiry: Detail; onChanged: (
             />
             <FieldError id="proposal-date" message={errors.date} />
           </div>
+          <div>
+            <Label htmlFor="proposal-days" required hint={`1–${CHARTER_DAYS_MAX}, in a row`}>
+              Number of days
+            </Label>
+            <input
+              id="proposal-days"
+              inputMode="numeric"
+              maxLength={2}
+              value={draft.days}
+              onChange={(ev) => set("days", ev.currentTarget.value.replace(/\D/g, ""))}
+              className={input}
+              {...errorProps("proposal-days", errors.days)}
+            />
+            {lastDay && !errors.days && !errors.date && (
+              <p className="mt-[6px] text-[11px]" style={{ color: BODY }}>
+                {daysText(days)} · {dateRangeText(draft.date, lastDay)}
+              </p>
+            )}
+            <FieldError id="proposal-days" message={errors.days} />
+          </div>
 
           {isPackage ? (
             <div className="border border-[#dcdad5] bg-[#fbfaf8] px-[16px] py-[14px] lg:col-span-2">
@@ -584,9 +677,63 @@ function ProposalForm({ enquiry: e, onChanged }: { enquiry: Detail; onChanged: (
                   : ""}
               </p>
               <p className="mt-[4px] text-[11px]" style={{ color: BODY }}>
-                Kept from the original proposal and priced from the yacht’s package rates. It stays
-                a package unless you switch it.
+                Kept from the original proposal and priced from the yacht’s package rates
+                {days > 1 ? " (each day at its own rate, added up)" : ""}. It stays a package unless
+                you switch it.
               </p>
+              {saved?.pricing.standard_amount != null && (
+                <p className="mt-[4px] text-[12px]">
+                  Standard price {formatRupees(saved.pricing.standard_amount)} before GST, as last
+                  saved
+                  {saved.pricing.special_price
+                    ? ` · special price ${formatRupees(saved.pricing.charter_amount)}`
+                    : ""}
+                </p>
+              )}
+              {canCustom ? (
+                <div className="mt-[10px]">
+                  <label className="flex items-center gap-[8px] text-[13px]">
+                    <input
+                      type="checkbox"
+                      id="proposal-special"
+                      checked={draft.specialPrice}
+                      onChange={(ev) => set("specialPrice", ev.currentTarget.checked)}
+                    />
+                    Offer a special price instead of the standard price
+                  </label>
+                  {draft.specialPrice && (
+                    <div className="mt-[8px] max-w-[320px]">
+                      <Label
+                        htmlFor="proposal-charter"
+                        required
+                        hint={days > 1 ? "₹, every day together, before GST" : "₹, before GST"}
+                      >
+                        Special price
+                      </Label>
+                      <input
+                        id="proposal-charter"
+                        inputMode="decimal"
+                        placeholder="e.g. 125000"
+                        value={draft.charter}
+                        onChange={(ev) =>
+                          set("charter", ev.currentTarget.value.replace(/[^\d.,]/g, ""))
+                        }
+                        className={input}
+                        {...errorProps("proposal-charter", errors.charter)}
+                      />
+                      <FieldError id="proposal-charter" message={errors.charter} />
+                      <p className="mt-[6px] text-[11px]" style={{ color: BODY }}>
+                        If the standard price changes before the customer accepts, the special price
+                        is dropped and the customer is told the price changed.
+                      </p>
+                    </div>
+                  )}
+                </div>
+              ) : draft.specialPrice ? (
+                <p className="mt-[6px] text-[11px]" style={{ color: BODY }}>
+                  A super admin set a special price on this draft; it is kept when you save.
+                </p>
+              ) : null}
               {canCustom && (
                 <button
                   type="button"
@@ -603,11 +750,7 @@ function ProposalForm({ enquiry: e, onChanged }: { enquiry: Detail; onChanged: (
                 <Label
                   htmlFor="proposal-hours"
                   required
-                  hint={
-                    slots.data?.opens_at && slots.data.closes_at
-                      ? `at least 1 hour, within ${slots.data.opens_at}–${slots.data.closes_at}`
-                      : "at least 1 hour"
-                  }
+                  hint={days > 1 ? "at least 1 hour, each day" : "at least 1 hour"}
                 >
                   Length
                 </Label>
@@ -636,7 +779,13 @@ function ProposalForm({ enquiry: e, onChanged }: { enquiry: Detail; onChanged: (
                 <FieldError id="proposal-hours" message={errors.hours} />
               </div>
               <div>
-                <Label htmlFor="proposal-charter" required hint="₹, whole charter, before GST">
+                <Label
+                  htmlFor="proposal-charter"
+                  required
+                  hint={
+                    days > 1 ? "₹, every day together, before GST" : "₹, whole charter, before GST"
+                  }
+                >
                   Charter price
                 </Label>
                 <input
@@ -661,25 +810,6 @@ function ProposalForm({ enquiry: e, onChanged }: { enquiry: Detail; onChanged: (
               )}
             </>
           )}
-          <div>
-            <Label htmlFor="proposal-start" required hint="any time within charter hours">
-              Start time
-            </Label>
-            <input
-              id="proposal-start"
-              type="time"
-              value={draft.startTime}
-              onChange={(ev) => set("startTime", ev.currentTarget.value)}
-              className={input}
-              {...errorProps("proposal-start", errors.start)}
-            />
-            {returns && !errors.start && (
-              <p className="mt-[6px] text-[11px]" style={{ color: BODY }}>
-                Returns at {returns}
-              </p>
-            )}
-            <FieldError id="proposal-start" message={errors.start} />
-          </div>
           <div>
             <Label htmlFor="proposal-guests" required>
               Guests
@@ -849,12 +979,21 @@ function ProposalsTab({ enquiry: e, openForm }: { enquiry: Detail; openForm: () 
               </p>
             </div>
             <p className="mt-[6px] text-[12px] leading-[18px]" style={{ color: BODY }}>
-              {p.yacht.name} · {dayText(p.date, true)} · {p.start_time}–{p.end_time} ·{" "}
-              {proposalLengthText(p)} · {p.guests} guests
+              {p.yacht.name} · {dateRangeText(p.date, p.end_date)}
+              {p.days > 1
+                ? ` (${daysText(p.days)}, ${p.start_time}–${p.end_time} each day)`
+                : ` · ${p.start_time}–${p.end_time}`}{" "}
+              · {proposalLengthText(p)} · {p.guests} guests
             </p>
             <p className="mt-[4px] text-[12px] leading-[18px]" style={{ color: BODY }}>
               Charter {formatRupees(pr.charter_amount)}
-              {pr.addons.map((a) => ` · ${a.name} × ${a.quantity} ${formatRupees(a.amount)}`)}
+              {pr.special_price && pr.standard_amount !== null
+                ? ` (special price; standard ${formatRupees(pr.standard_amount)})`
+                : ""}
+              {pr.addons.map(
+                (a) =>
+                  ` · ${a.name} × ${a.quantity}${a.dates?.length ? ` on ${a.dates.map((d) => dayText(d)).join(", ")}` : ""} ${formatRupees(a.amount)}`,
+              )}
               {" · "}Subtotal {formatRupees(pr.subtotal)}
               {pr.tax_amount !== null &&
                 ` · GST${pr.tax_rate !== null ? ` ${pr.tax_rate}%` : ""} ${formatRupees(pr.tax_amount)}`}
@@ -869,6 +1008,22 @@ function ProposalsTab({ enquiry: e, openForm }: { enquiry: Detail; openForm: () 
                   : ""}
               {p.decided_at ? ` · decided ${formatInstant(p.decided_at)}` : ""}
             </p>
+            {p.status === "accepted" && (
+              <p className="mt-[4px] text-[12px]">
+                {bookingStateText(p)}
+                {p.booking_id && (
+                  <>
+                    {" · "}
+                    <Link
+                      href={adminRoutes.booking(p.booking_id)}
+                      className="underline underline-offset-2"
+                    >
+                      View booking
+                    </Link>
+                  </>
+                )}
+              </p>
+            )}
             {p.inclusions.length > 0 && (
               <p className="mt-[6px] text-[12px]">Includes: {p.inclusions.join(" · ")}</p>
             )}

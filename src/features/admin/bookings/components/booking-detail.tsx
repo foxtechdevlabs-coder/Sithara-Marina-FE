@@ -600,6 +600,44 @@ function Payments({
         )}
       </div>
 
+      {b.charter && (
+        <div className="mt-[22px] border border-[#dcdad5] bg-[#fbfaf8] px-[16px] py-[14px] text-[12px]">
+          <p className="text-[14px]">
+            Multi-day charter {b.charter.reference} · {b.charter.days.length} days
+          </p>
+          <p className="mt-[4px]" style={{ color: BODY }}>
+            The prices above are this day’s part. Whole charter: {formatRupees(b.charter.subtotal)}{" "}
+            + tax {formatRupees(b.charter.tax_amount)} = {formatRupees(b.charter.total_amount)},
+            paid once
+            {b.charter.lead_booking_id === b.id
+              ? " on this booking"
+              : ` on ${b.charter.reference}`}{" "}
+            (its payment, invoice and refunds). A reschedule moves every day; a paid charter is
+            cancelled one day at a time, an unpaid one only as a whole.
+          </p>
+          <ul className="mt-[8px] grid gap-[4px]">
+            {b.charter.days.map((day, i) => (
+              <li key={day.booking_id}>
+                {day.booking_id === b.id ? (
+                  <span>
+                    Day {i + 1} · {day.date} · {day.start_time}–{day.end_time} ·{" "}
+                    {bookingStatusLabel(day.status)} · this booking
+                  </span>
+                ) : (
+                  <Link
+                    href={adminRoutes.booking(day.booking_id)}
+                    className="underline underline-offset-2"
+                  >
+                    Day {i + 1} · {day.date} · {day.start_time}–{day.end_time} ·{" "}
+                    {bookingStatusLabel(day.status)} · {day.reference}
+                  </Link>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {b.partner && (
         <DetailList
           className="mt-[22px]"

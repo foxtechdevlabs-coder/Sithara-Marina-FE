@@ -17,6 +17,8 @@ const session = (
     slot_type_name: slot_type_id ? "Sunset" : null,
     duration_minutes,
     date: "2026-12-20",
+    end_date: null,
+    dates: ["2026-12-20"],
     start_time: "16:00",
     end_time: null,
   },

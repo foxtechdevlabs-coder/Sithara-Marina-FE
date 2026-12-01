@@ -126,8 +126,30 @@ const addonLineSchema = z.object({
   amount: z.number(),
 });
 
+/** CharterDto: a multi-day charter; the lead (first day) carries the payment, invoice and refunds. */
+export const charterSchema = z.object({
+  lead_booking_id: z.string(),
+  reference: z.string(),
+  days: z.array(
+    z.object({
+      booking_id: z.string(),
+      reference: z.string(),
+      date: z.string(),
+      start_time: z.string(),
+      end_time: z.string(),
+      status: z.string(),
+    }),
+  ),
+  subtotal: z.number(),
+  tax_amount: z.number(),
+  total_amount: z.number(),
+});
+export type Charter = z.infer<typeof charterSchema>;
+
 /** AdminBookingDetailDto */
 export const bookingDetailSchema = bookingSummarySchema.extend({
+  /** The multi-day charter this day belongs to (every day, the whole price); null for one day. */
+  charter: charterSchema.nullable().optional().default(null),
   slot_type_name: nullableString,
   partner: z.object({ id: z.string(), name: z.string() }).nullable(),
   special_requests: nullableString,

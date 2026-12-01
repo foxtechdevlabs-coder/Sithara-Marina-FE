@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { proposalLength } from "@/features/user/enquiries/components/proposal-detail";
+import {
+  proposalLength,
+  proposalNextStep,
+} from "@/features/user/enquiries/components/proposal-detail";
 import type { Proposal } from "@/services/user/enquiries.service";
 
 // What the customer sees as a proposal's charter length (GET /me/proposals/{id}).
@@ -15,6 +18,9 @@ const proposal = (over: Partial<Proposal>): Proposal => ({
   slot_type_name: "Sunset",
   duration_minutes: null,
   date: "2026-12-20",
+  end_date: null,
+  days: 1,
+  dates: ["2026-12-20"],
   start_time: "16:00",
   end_time: "20:00",
   guests: 8,
@@ -24,6 +30,8 @@ const proposal = (over: Partial<Proposal>): Proposal => ({
   pricing: {
     currency: "INR",
     charter_amount: 6_000_000,
+    standard_amount: 6_000_000,
+    special_price: false,
     addons: [],
     addons_amount: 0,
     subtotal: 6_000_000,
@@ -36,6 +44,9 @@ const proposal = (over: Partial<Proposal>): Proposal => ({
   decided_at: null,
   decision_comment: null,
   checkout_session_id: null,
+  booking_id: null,
+  booking_status: null,
+  booking_awaiting_payment: false,
   created_at: "2026-11-01T00:00:00.000Z",
   ...over,
 });
@@ -56,5 +67,58 @@ describe("customer proposal length", () => {
         }),
       ),
     ).toEqual({ name: "Custom charter", duration: "5 hours 30 min" });
+  });
+});
+
+describe("what an accepted proposal offers next", () => {
+  const accepted = (over: Partial<Proposal>) =>
+    proposal({ status: "accepted", checkout_session_id: "cs-1", ...over });
+
+  it("no booking yet: continue to checkout", () => {
+    expect(proposalNextStep(accepted({}))).toEqual({ kind: "checkout", sessionId: "cs-1" });
+  });
+
+  it("a live hold waiting for payment: pay now", () => {
+    expect(
+      proposalNextStep(
+        accepted({
+          booking_id: "b-1",
+          booking_status: "pending_payment",
+          booking_awaiting_payment: true,
+        }),
+      ),
+    ).toEqual({ kind: "pay", sessionId: "cs-1" });
+  });
+
+  it("a hold that ended unpaid: status only, no way to pay", () => {
+    const next = proposalNextStep(
+      accepted({
+        booking_id: "b-1",
+        booking_status: "pending_payment",
+        booking_awaiting_payment: false,
+      }),
+    );
+    expect(next.kind).toBe("booking");
+    expect(next).toMatchObject({ bookingId: "b-1", label: "Hold ended · not booked" });
+  });
+
+  it("paid, completed, cancelled, refunded or no-show: the booking status", () => {
+    const labels = (["confirmed", "completed", "cancelled", "refunded", "no_show"] as const).map(
+      (booking_status) => {
+        const next = proposalNextStep(accepted({ booking_id: "b-1", booking_status }));
+        return next.kind === "booking" ? next.label : next.kind;
+      },
+    );
+    expect(labels).toEqual([
+      "Booking confirmed",
+      "Charter completed",
+      "Booking cancelled",
+      "Booking refunded",
+      "Marked as no-show",
+    ]);
+  });
+
+  it("not accepted: nothing", () => {
+    expect(proposalNextStep(proposal({ checkout_session_id: "cs-1" }))).toEqual({ kind: "none" });
   });
 });

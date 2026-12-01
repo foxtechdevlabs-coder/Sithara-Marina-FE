@@ -15,17 +15,20 @@ import {
   StatusChip,
 } from "@/features/user/account/components/account-ui";
 import { QueryFallback } from "@/features/user/account/components/query-fallback";
-import {
-  formatInstantDate,
-  formatLongDate,
-  guests,
-} from "@/features/user/account/utils/account-format";
+import { formatInstantDate, guests } from "@/features/user/account/utils/account-format";
 import { ENQUIRY_STATUS_LABELS } from "@/features/user/customer-bookings/utils/booking-view";
 import { userRoutes } from "@/constants/routes";
 import { useApiQuery } from "@/hooks/use-api-query";
 import { getMyEnquiry } from "@/services/user/enquiries.service";
 
-import { PROPOSAL_STATUS_LABELS, proposalLine, proposalTotal } from "../utils/enquiry-view";
+import {
+  charterDates,
+  dailyTime,
+  daysLabel,
+  PROPOSAL_STATUS_LABELS,
+  proposalLine,
+  proposalTotal,
+} from "../utils/enquiry-view";
 
 const HEADING = { heading: "Your enquiry,", headingSerif: "in detail." };
 
@@ -64,13 +67,24 @@ export function EnquiryDetail({ reference }: { reference: string }) {
             : []),
           ...(enquiry.occasion ? [{ label: "Occasion", value: enquiry.occasion }] : []),
           {
-            label: "Preferred date",
+            label: enquiry.end_date ? "Preferred dates" : "Preferred date",
             value: enquiry.preferred_date
-              ? [formatLongDate(enquiry.preferred_date), enquiry.preferred_start_time]
+              ? [
+                  charterDates(enquiry.preferred_date, enquiry.end_date),
+                  enquiry.days && enquiry.days > 1 ? daysLabel(enquiry.days) : null,
+                ]
                   .filter(Boolean)
                   .join(" · ")
               : "Flexible",
           },
+          ...(enquiry.preferred_start_time
+            ? [
+                {
+                  label: "Preferred time",
+                  value: dailyTime(enquiry.preferred_start_time, enquiry.preferred_end_time)!,
+                },
+              ]
+            : []),
           ...(enquiry.guests ? [{ label: "Your company", value: guests(enquiry.guests) }] : []),
           ...(enquiry.budget ? [{ label: "Indicative budget", value: enquiry.budget }] : []),
           ...(enquiry.preferences ? [{ label: "Preferences", value: enquiry.preferences }] : []),

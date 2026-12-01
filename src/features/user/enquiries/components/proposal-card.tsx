@@ -19,7 +19,10 @@ import {
 } from "@/features/user/checkout/components/checkout-ui";
 import { continueProposalCheckout } from "@/features/user/checkout/utils/checkout-store";
 import { DetailGrid, StatusPill } from "@/features/user/profile/components/account-ui";
-import { accountErrorMessage, isConflict } from "@/features/user/profile/utils/account-error-message";
+import {
+  accountErrorMessage,
+  isConflict,
+} from "@/features/user/profile/utils/account-error-message";
 import {
   formatClockTime,
   formatDateTime,
@@ -33,6 +36,7 @@ import {
   type Proposal,
 } from "@/services/user/enquiries.service";
 
+import { addonLabel, charterDates, daysLabel } from "../utils/enquiry-view";
 import { PROPOSAL_STATUS } from "./enquiry-labels";
 
 type Decision = "accept" | "reject";
@@ -45,7 +49,7 @@ function priceRows({ pricing }: Proposal): SummaryRow[] {
   return [
     { label: "Charter", value: money(pricing.charter_amount, currency) },
     ...pricing.addons.map((addon) => ({
-      label: addon.quantity > 1 ? `${addon.name} × ${addon.quantity}` : addon.name,
+      label: addonLabel(addon),
       value: money(addon.amount, currency),
     })),
     ...(pricing.addons.length > 0
@@ -54,12 +58,15 @@ function priceRows({ pricing }: Proposal): SummaryRow[] {
     { label: "Subtotal", value: money(pricing.subtotal, currency) },
     {
       label: pricing.tax_rate === null ? "GST" : `GST (${pricing.tax_rate}%)`,
-      value: pricing.tax_amount === null ? "Confirmed at checkout" : money(pricing.tax_amount, currency),
+      value:
+        pricing.tax_amount === null ? "Confirmed at checkout" : money(pricing.tax_amount, currency),
     },
     {
       label: "Total",
       value:
-        pricing.total_amount === null ? "Confirmed at checkout" : money(pricing.total_amount, currency),
+        pricing.total_amount === null
+          ? "Confirmed at checkout"
+          : money(pricing.total_amount, currency),
       strong: true,
     },
   ];
@@ -102,7 +109,8 @@ export function ProposalCard({
 
   const expired = proposal.expires_at !== null && Date.parse(proposal.expires_at) <= openedAt;
   const open = proposal.status === "sent" && !expired && !enquiryClosed;
-  const status = PROPOSAL_STATUS[expired && proposal.status === "sent" ? "expired" : proposal.status];
+  const status =
+    PROPOSAL_STATUS[expired && proposal.status === "sent" ? "expired" : proposal.status];
   const resumable = proposal.status === "accepted" && proposal.checkout_session_id !== null;
 
   useEffect(() => {
@@ -174,7 +182,10 @@ export function ProposalCard({
           </p>
           <p className="mt-[6px] text-[24px] leading-[30px] break-words">{proposal.yacht.name}</p>
           <p className="mt-[2px] text-[14px] text-[#4a4f55]">
-            {proposal.slot_type_name} · {formatDay(proposal.date)}
+            {proposal.slot_type_name} ·{" "}
+            {proposal.days > 1
+              ? `${charterDates(proposal.date, proposal.end_date)} · ${daysLabel(proposal.days)}`
+              : formatDay(proposal.date)}
           </p>
         </div>
         <StatusPill tone={status.tone}>{status.label}</StatusPill>
@@ -185,9 +196,14 @@ export function ProposalCard({
           <DetailGrid
             items={[
               { label: "Package", value: proposal.slot_type_name },
-              { label: "Date", value: formatDay(proposal.date) },
+              proposal.days > 1
+                ? {
+                    label: "Dates",
+                    value: `${charterDates(proposal.date, proposal.end_date)} (${daysLabel(proposal.days)})`,
+                  }
+                : { label: "Date", value: formatDay(proposal.date) },
               {
-                label: "Time",
+                label: proposal.days > 1 ? "Time, each day" : "Time",
                 value: `${formatClockTime(proposal.start_time)} – ${formatClockTime(proposal.end_time)}`,
               },
               { label: "Guests", value: String(proposal.guests) },
@@ -195,7 +211,9 @@ export function ProposalCard({
                 label: proposal.status === "sent" ? "Open until" : "Expiry",
                 value: proposal.expires_at ? formatDateTime(proposal.expires_at) : "No expiry set",
               },
-              ...(proposal.sent_at ? [{ label: "Sent", value: formatDateTime(proposal.sent_at) }] : []),
+              ...(proposal.sent_at
+                ? [{ label: "Sent", value: formatDateTime(proposal.sent_at) }]
+                : []),
               ...(proposal.decided_at
                 ? [{ label: "Answered", value: formatDateTime(proposal.decided_at) }]
                 : []),
@@ -208,7 +226,10 @@ export function ProposalCard({
               <ul className="mt-[8px] grid gap-[6px] text-[15px] leading-[23px] sm:grid-cols-2">
                 {proposal.inclusions.map((item) => (
                   <li key={item} className="flex gap-[10px]">
-                    <span aria-hidden="true" className="mt-[9px] size-[5px] shrink-0 bg-[#0d1b2a]" />
+                    <span
+                      aria-hidden="true"
+                      className="mt-[9px] size-[5px] shrink-0 bg-[#0d1b2a]"
+                    />
                     {item}
                   </li>
                 ))}
@@ -220,7 +241,9 @@ export function ProposalCard({
               <p className="text-[11px] tracking-[0.16em] text-[#7a7f85] uppercase">
                 A note from the marina
               </p>
-              <p className="mt-[8px] text-[15px] leading-[24px] whitespace-pre-line">{proposal.message}</p>
+              <p className="mt-[8px] text-[15px] leading-[24px] whitespace-pre-line">
+                {proposal.message}
+              </p>
             </div>
           )}
           {proposal.terms && (
@@ -295,7 +318,10 @@ export function ProposalCard({
             </p>
           )}
           {showPermalink && (
-            <Link href={userRoutes.accountProposal(proposal.id)} className={`${textLinkClass} text-[14px]`}>
+            <Link
+              href={userRoutes.accountProposal(proposal.id)}
+              className={`${textLinkClass} text-[14px]`}
+            >
               Open this proposal
             </Link>
           )}
@@ -361,7 +387,12 @@ export function ProposalCard({
                   ? "Accept and continue"
                   : "Decline proposal"}
             </button>
-            <button type="button" disabled={busy} onClick={closeDialog} className={secondaryButtonClass}>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={closeDialog}
+              className={secondaryButtonClass}
+            >
               Keep it open
             </button>
           </div>

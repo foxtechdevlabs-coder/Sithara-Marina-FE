@@ -11,8 +11,11 @@ const CODE_MESSAGES: Record<string, string> = {
   SLOT_DOUBLE_BOOKED: "This time overlaps another charter. Please choose a different time.",
   BUFFER_TIME_VIOLATION:
     "The yacht needs time between charters, and this start is too close to another. Please choose another start time.",
-  OUTSIDE_OPERATING_HOURS: "That start time is outside the yacht’s hours for this package. Please choose another time.",
+  OUTSIDE_OPERATING_HOURS:
+    "That start time is outside the yacht’s hours for this package. Please choose another time.",
   PAST_DATE_TIME_REJECTED: "That start time has already passed. Please choose a later time.",
+  GUESTS_FIXED_BY_PROPOSAL:
+    "The number of guests was agreed in your proposal, so it can’t be changed here. Ask our concierge for a revised proposal.",
   PRICE_NOT_AVAILABLE: "This charter can’t be priced right now. Please choose another time.",
   GST_NOT_CONFIGURED: "We can’t work out the tax on this charter just now. Please try again later.",
   CHECKOUT_SESSION_NOT_FOUND: "This checkout has expired. Please choose your charter again.",

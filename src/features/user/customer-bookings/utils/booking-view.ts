@@ -44,3 +44,14 @@ export const ENQUIRY_STATUS_LABELS: Record<Enquiry["status"], string> = {
   rejected: "Proposal declined",
   closed: "Closed",
 };
+
+/** "Day 2 of 3 of charter SM-2026-0012": where a day of a multi-day charter sits; "" for one day. */
+export function charterDayText(booking: {
+  id: string;
+  charter: { reference: string; days: { booking_id: string }[] } | null;
+}): string {
+  if (!booking.charter) return "";
+  const { days, reference } = booking.charter;
+  const index = days.findIndex((day) => day.booking_id === booking.id);
+  return `Day ${index + 1} of ${days.length} of charter ${reference}`;
+}
