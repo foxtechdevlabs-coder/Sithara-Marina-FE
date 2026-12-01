@@ -46,6 +46,32 @@ export interface CreateBookingRequest {
   expected_total_amount: number;
 }
 
+/**
+ * A multi-day charter (CharterDto): every day is a booking of its own, and the
+ * lead (first day) carries the one payment, invoice and refunds for the whole
+ * price. Null for one day.
+ */
+export const charterSchema = z.object({
+  lead_booking_id: z.string(),
+  reference: z.string(),
+  days: z.array(
+    z.object({
+      booking_id: z.string(),
+      reference: z.string(),
+      date: z.string(),
+      start_time: z.string(),
+      end_time: z.string(),
+      status: z.string(),
+    }),
+  ),
+  /** Paise, every day together. */
+  subtotal: z.number(),
+  tax_amount: z.number(),
+  /** What the one payment takes. */
+  total_amount: z.number(),
+});
+export type Charter = z.infer<typeof charterSchema>;
+
 const bookingCreatedSchema = z.object({
   id: z.string(),
   reference: z.string(),
@@ -54,9 +80,13 @@ const bookingCreatedSchema = z.object({
   hold_expires_at: z.string().nullable(),
   remaining_seconds: z.number(),
   currency: z.string(),
+  /** Every day together on a multi-day charter. */
   subtotal: z.number(),
   tax_amount: z.number(),
+  /** What payment takes: every day together on a multi-day charter. */
   total_amount: z.number(),
+  /** A multi-day charter's days; null for one day (this booking is then the lead). */
+  charter: charterSchema.nullable().optional().default(null),
   created_at: z.string(),
 });
 export type BookingCreated = z.infer<typeof bookingCreatedSchema>;
@@ -148,6 +178,8 @@ const bookingSchema = z.object({
     tax_amount: z.number(),
     total_amount: z.number(),
   }),
+  /** The multi-day charter this day belongs to (every day, the whole price); null for one day. */
+  charter: charterSchema.nullable().optional().default(null),
   created_at: z.string(),
 });
 export type Booking = z.infer<typeof bookingSchema>;
@@ -259,7 +291,12 @@ const invoiceSchema = z.object({
   financial_year: z.string(),
   /** `generated`: download_url works. Otherwise it is still being prepared. */
   status: z.enum(["pending_configuration", "pending_generation", "generated"]),
+  /** What was paid, less any refunds on a revised invoice. */
   total_amount_paise: z.number(),
+  /** Refunds given back by this invoice's date, GST included; 0 on the first invoice. */
+  refunded_paise: z.number().optional().default(0),
+  /** The invoice this revised one replaces after a refund; null on the first. */
+  revises_invoice_id: z.string().nullable().optional().default(null),
   /** A signed link to the PDF, valid for one hour. */
   download_url: z.string().nullable(),
   created_at: z.string(),

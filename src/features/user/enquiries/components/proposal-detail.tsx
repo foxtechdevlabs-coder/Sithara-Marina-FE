@@ -44,7 +44,7 @@ import {
   type Proposal,
 } from "@/services/user/enquiries.service";
 
-import { PROPOSAL_STATUS_LABELS } from "../utils/enquiry-view";
+import { addonLabel, charterDates, daysLabel, PROPOSAL_STATUS_LABELS } from "../utils/enquiry-view";
 
 const HEADING = { heading: "A proposal,", headingSerif: "made for you." };
 
@@ -101,6 +101,52 @@ export function proposalLength(p: Proposal): { name: string; duration: string | 
   };
 }
 
+/**
+ * What an accepted proposal offers next, from the booking the backend reports:
+ * no booking yet → back to checkout; a live hold waiting for payment → pay; any
+ * other booking → its status only. `booking_status` stays `pending_payment`
+ * after a hold ends unpaid, so only `booking_awaiting_payment` allows paying.
+ */
+export type ProposalNextStep =
+  | { kind: "none" }
+  | { kind: "checkout"; sessionId: string }
+  | { kind: "pay"; sessionId: string }
+  | { kind: "booking"; bookingId: string; label: string; text: string };
+
+const BOOKING_STATUS_VIEW: Record<string, { label: string; text: string }> = {
+  confirmed: {
+    label: "Booking confirmed",
+    text: "Your payment was received and the charter is booked.",
+  },
+  completed: { label: "Charter completed", text: "This charter has taken place. Thank you." },
+  pending_payment: {
+    label: "Hold ended · not booked",
+    text: "Payment wasn’t completed before the hold on this charter ended, so it isn’t booked and nothing was charged. Ask our concierge for a new proposal.",
+  },
+  cancelled: { label: "Booking cancelled", text: "This booking was cancelled." },
+  refunded: { label: "Booking refunded", text: "This booking was refunded." },
+  no_show: { label: "Marked as no-show", text: "This charter was marked as a no-show." },
+};
+
+export function proposalNextStep(p: Proposal): ProposalNextStep {
+  if (p.status !== "accepted") return { kind: "none" };
+  if (p.booking_id === null) {
+    return p.checkout_session_id
+      ? { kind: "checkout", sessionId: p.checkout_session_id }
+      : { kind: "none" };
+  }
+  if (p.booking_awaiting_payment) {
+    return p.checkout_session_id
+      ? { kind: "pay", sessionId: p.checkout_session_id }
+      : { kind: "none" };
+  }
+  const view = BOOKING_STATUS_VIEW[p.booking_status ?? ""] ?? {
+    label: "Booking",
+    text: "See your booking for its current status.",
+  };
+  return { kind: "booking", bookingId: p.booking_id, ...view };
+}
+
 function ProposalBody({
   proposal,
   onChange,
@@ -119,8 +165,8 @@ function ProposalBody({
   const { pricing } = proposal;
   const amount = (value: number) => formatAmount(value, pricing.currency);
   const isOpen = proposal.status === "sent";
-  // Accepted, with the checkout the backend started: the customer can go back to it to pay.
-  const resumable = proposal.status === "accepted" && proposal.checkout_session_id !== null;
+  const next = proposalNextStep(proposal);
+  const multiDay = proposal.days > 1;
   const length = proposalLength(proposal);
   const commentError =
     comment.length > PROPOSAL_COMMENT_MAX
@@ -179,11 +225,18 @@ function ProposalBody({
           <DetailRows
             rows={[
               { label: "Yacht", value: proposal.yacht?.name ?? "Charter" },
-              { label: "Date", value: formatLongDate(proposal.date) },
+              multiDay
+                ? {
+                    label: "Dates",
+                    value: `${charterDates(proposal.date, proposal.end_date)} (${daysLabel(proposal.days)})`,
+                  }
+                : { label: "Date", value: formatLongDate(proposal.date) },
               { label: "Charter", value: length.name },
-              ...(length.duration ? [{ label: "Duration", value: length.duration }] : []),
+              ...(length.duration
+                ? [{ label: multiDay ? "Duration, each day" : "Duration", value: length.duration }]
+                : []),
               {
-                label: "Charter time",
+                label: multiDay ? "Charter time, each day" : "Charter time",
                 value: formatTimeRange(proposal.start_time, proposal.end_time),
               },
               { label: "Your company", value: guests(proposal.guests) },
@@ -228,15 +281,25 @@ function ProposalBody({
             subtitle={[yacht?.departureCity, length.name].filter(Boolean).join(" · ")}
             imageUrl={yacht?.imageUrl}
             facts={[
-              { label: "Departure", value: formatLongDate(proposal.date) },
-              { label: "Time", value: formatTimeRange(proposal.start_time, proposal.end_time) },
+              multiDay
+                ? { label: "Dates", value: charterDates(proposal.date, proposal.end_date) }
+                : { label: "Departure", value: formatLongDate(proposal.date) },
+              {
+                label: multiDay ? "Time, each day" : "Time",
+                value: formatTimeRange(proposal.start_time, proposal.end_time),
+              },
               ...(length.duration ? [{ label: "Duration", value: length.duration }] : []),
               { label: "Your company", value: guests(proposal.guests) },
             ]}
             prices={[
-              { label: "Private charter", value: amount(pricing.charter_amount) },
+              {
+                label: multiDay
+                  ? `Private charter · ${daysLabel(proposal.days)}`
+                  : "Private charter",
+                value: amount(pricing.charter_amount),
+              },
               ...pricing.addons.map((addon) => ({
-                label: addon.quantity > 1 ? `${addon.name} · ${addon.quantity}` : addon.name,
+                label: addonLabel(addon),
                 value: amount(addon.amount),
               })),
               ...(pricing.tax_amount !== null
@@ -270,20 +333,38 @@ function ProposalBody({
         </AccountNotice>
       ) : null}
 
-      {resumable ? (
+      {next.kind === "booking" ? (
+        <AccountNotice label={next.label} className="mt-8">
+          {next.text}
+          <span className="mt-4 block">
+            <Link
+              href={userRoutes.accountBooking(next.bookingId)}
+              className={primaryButtonClass}
+              style={primaryButtonStyle}
+            >
+              View your booking
+              <ArrowRight aria-hidden="true" strokeWidth={1.5} className="size-3.5" />
+            </Link>
+          </span>
+        </AccountNotice>
+      ) : null}
+
+      {next.kind === "checkout" || next.kind === "pay" ? (
         <AccountNotice label="Proposal accepted" className="mt-8">
-          If you haven’t completed payment yet, continue to checkout to hold the charter and pay.
+          {next.kind === "pay"
+            ? "Your charter is held and waiting for payment. It’s booked once payment succeeds."
+            : "Continue to checkout to hold the charter and pay; it’s booked only once payment succeeds."}
           <span className="mt-4 block">
             <button
               type="button"
               onClick={() => {
-                continueProposalCheckout(proposal.checkout_session_id as string, false);
+                continueProposalCheckout(next.sessionId, false);
                 router.push(userRoutes.checkout);
               }}
               className={primaryButtonClass}
               style={primaryButtonStyle}
             >
-              Continue to checkout
+              {next.kind === "pay" ? "Pay now" : "Continue to checkout"}
               <ArrowRight aria-hidden="true" strokeWidth={1.5} className="size-3.5" />
             </button>
           </span>

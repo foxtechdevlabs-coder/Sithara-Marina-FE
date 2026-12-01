@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { apiClient } from "@/services/http/api-client";
 
-import { bookingStatusSchema, getBooking } from "./booking.service";
+import { bookingStatusSchema, charterSchema, getBooking } from "./booking.service";
 
 /*
  * The signed-in customer's bookings (account area). Amounts are paise.
@@ -29,7 +29,10 @@ const bookingSummarySchema = z.object({
   time_zone: z.string(),
   guest_count: z.number(),
   currency: z.string(),
+  /** Paise; this day's part on a multi-day charter. */
   total_amount: z.number(),
+  /** The multi-day charter this day belongs to; null for one day. Each day is listed on its own. */
+  charter: charterSchema.nullable().optional().default(null),
 });
 export type BookingSummary = z.infer<typeof bookingSummarySchema>;
 
@@ -103,6 +106,8 @@ const bookingDetailSchema = z.object({
     tax_amount: z.number(),
     total_amount: z.number(),
   }),
+  /** The multi-day charter this day belongs to (every day, the whole price); null for one day. */
+  charter: charterSchema.nullable().optional().default(null),
   created_at: z.string(),
   payments: z.array(
     z.object({

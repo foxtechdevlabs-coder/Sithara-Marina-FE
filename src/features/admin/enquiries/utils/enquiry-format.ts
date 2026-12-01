@@ -57,6 +57,34 @@ export function proposalActions(status: string, enquiryClosed: boolean) {
   };
 }
 
+/**
+ * Where an accepted proposal's booking stands (ProposalDto booking_*). A booking
+ * is confirmed only once payment succeeds.
+ */
+export function bookingStateText(
+  p: Pick<Proposal, "booking_id" | "booking_status" | "booking_awaiting_payment">,
+): string {
+  if (!p.booking_id) return "Accepted · no booking yet (the customer hasn’t reached payment)";
+  switch (p.booking_status) {
+    case "pending_payment":
+      return p.booking_awaiting_payment
+        ? "Booking held · waiting for payment"
+        : "Booking unpaid · the hold ended before payment";
+    case "confirmed":
+      return "Booked · paid";
+    case "completed":
+      return "Booked · charter completed";
+    case "cancelled":
+      return "Booking cancelled";
+    case "refunded":
+      return "Booking refunded";
+    case "no_show":
+      return "Booking marked no-show";
+    default:
+      return `Booking ${p.booking_status ? words(p.booking_status) : "status unknown"}`;
+  }
+}
+
 /** "2026-11-12" → "12 November" (with the year when it isn't `year`). */
 export function dayText(date: string, withYear = false): string {
   return new Date(`${date}T00:00:00Z`).toLocaleDateString("en-GB", {
@@ -66,6 +94,33 @@ export function dayText(date: string, withYear = false): string {
     timeZone: "UTC",
   });
 }
+
+/** "20 December 2026" or "20 – 22 December 2026" (a multi-day charter), from first and last day. */
+export function dateRangeText(first: string, last: string | null | undefined): string {
+  if (!last || last === first) return dayText(first, true);
+  const [fy, fm] = first.split("-");
+  const [ly, lm] = last.split("-");
+  const from =
+    fy !== ly
+      ? dayText(first, true)
+      : fm !== lm
+        ? dayText(first)
+        : String(Number(first.slice(8, 10)));
+  return `${from} – ${dayText(last, true)}`;
+}
+
+/** A multi-day enquiry or proposal is at most 14 days, both ends counted. */
+export const CHARTER_DAYS_MAX = 14;
+
+/** The last day of a charter of `days` days starting on `first` (YYYY-MM-DD). */
+export function lastDayOf(first: string, days: number): string {
+  const d = new Date(`${first}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days - 1);
+  return d.toISOString().slice(0, 10);
+}
+
+/** 3 → "3 days". */
+export const daysText = (days: number) => `${days} ${days === 1 ? "day" : "days"}`;
 
 /** The customer's choices from the website search, readable: "Type: Motor yacht". */
 export function contextEntries(context: Record<string, unknown> | null | undefined): string[] {
@@ -141,7 +196,7 @@ export interface EnquiryFacts {
   expectedAmount: number | null;
   /** The charter length the customer asked for, in minutes (`context.duration_minutes`); null when not given. */
   requestedMinutes: number | null;
-  /** How many days the customer wants the yacht for (`context.days`); null when not given. */
+  /** How many days the customer wants the yacht for; null when not given. */
   days: number | null;
 }
 
@@ -149,12 +204,33 @@ export interface EnquiryFacts {
 const wholeNumber = (value: unknown) =>
   typeof value === "number" && Number.isInteger(value) && value > 0 ? value : null;
 
-/** The customer's requested length and expected amount, from the enquiry's `context`. */
-export function enquiryWishes(context: Record<string, unknown> | null | undefined) {
+/**
+ * What the customer asked for: days, daily start, length and expected amount,
+ * from the enquiry's own fields. Enquiries sent before those fields existed
+ * carried the length, amount and days in `context`, which is still read.
+ */
+export function enquiryWishes(e: {
+  context?: Record<string, unknown> | null;
+  preferred_date?: string | null;
+  end_date?: string | null;
+  days?: number | null;
+  preferred_start_time?: string | null;
+  preferred_end_time?: string | null;
+  duration_minutes?: number | null;
+  expected_amount?: number | null;
+}) {
+  const context = e.context;
   return {
-    requestedMinutes: wholeNumber(context?.duration_minutes),
-    expectedAmount: wholeNumber(context?.expected_amount_paise),
-    days: wholeNumber(context?.days),
+    requestedMinutes: wholeNumber(e.duration_minutes) ?? wholeNumber(context?.duration_minutes),
+    expectedAmount: wholeNumber(e.expected_amount) ?? wholeNumber(context?.expected_amount_paise),
+    // `days` is worked out from `end_date` (1 without one); enquiries sent before
+    // end_date existed carried the number the customer typed in `context.days`.
+    days: e.end_date ? wholeNumber(e.days) : (wholeNumber(context?.days) ?? wholeNumber(e.days)),
+    /** The last day, for a multi-day charter. */
+    endDate: e.end_date ?? null,
+    /** Daily start and (worked out by the backend) end, "HH:mm". */
+    startTime: e.preferred_start_time ?? null,
+    endTime: e.preferred_end_time ?? null,
   };
 }
 
@@ -179,11 +255,11 @@ export function enquiryFacts(e: Omit<EnquiryDetail, "proposals" | "history">): E
   const adults = take("adults");
   const children = take("children");
   const contactMethod = take("contact_method");
-  const { requestedMinutes, expectedAmount, days } = enquiryWishes(context);
+  const { requestedMinutes, expectedAmount, days, endDate, startTime, endTime } = enquiryWishes(e);
   // Shown in their own rows below; any other (unexpected) value stays with the other choices.
-  if (requestedMinutes !== null) delete context.duration_minutes;
-  if (expectedAmount !== null) delete context.expected_amount_paise;
-  if (days !== null) delete context.days;
+  if (wholeNumber(context.duration_minutes) !== null) delete context.duration_minutes;
+  if (wholeNumber(context.expected_amount_paise) !== null) delete context.expected_amount_paise;
+  if (wholeNumber(context.days) !== null) delete context.days;
   const party = [
     typeof adults === "number" ? `${adults} ${adults === 1 ? "adult" : "adults"}` : null,
     typeof children === "number" ? `${children} ${children === 1 ? "child" : "children"}` : null,
@@ -193,12 +269,16 @@ export function enquiryFacts(e: Omit<EnquiryDetail, "proposals" | "history">): E
   const none = "Not given";
   const request: [string, string][] = [
     [
-      "Preferred date",
-      (e.preferred_date ? dayText(e.preferred_date, true) : none) +
+      endDate ? "Preferred dates" : "Preferred date",
+      (e.preferred_date ? dateRangeText(e.preferred_date, endDate) : none) +
         (flexible === true ? " (flexible)" : flexible === false ? " (fixed)" : ""),
     ],
+    ["Number of days", days !== null ? daysText(days) : none],
+    [
+      "Preferred start time",
+      startTime ? (endTime ? `${startTime} – ${endTime} each day` : `${startTime} each day`) : none,
+    ],
     ["Requested duration", requestedMinutes !== null ? durationText(requestedMinutes) : none],
-    ["Number of days", days !== null ? `${days} ${days === 1 ? "day" : "days"}` : none],
     ["Guests", (e.guests ? `${e.guests}` : none) + (party ? ` (${party})` : "")],
     ["Yacht", e.yacht ? e.yacht.name : "Flexible: any yacht"],
     ["Destinations", e.destinations.length ? e.destinations.join(", ") : none],
@@ -265,15 +345,27 @@ const EXPLAINED: Record<string, string> = {
   INVALID_ENQUIRY_UPDATE: "Choose an active staff member.",
 };
 
+/** `details.date` of an error about one day of a multi-day charter. */
+export function unavailableDay(body: unknown): string | null {
+  const details =
+    body && typeof body === "object" ? (body as { details?: unknown }).details : undefined;
+  const date =
+    details && typeof details === "object" ? (details as { date?: unknown }).date : undefined;
+  return typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null;
+}
+
 /**
  * A short message for a failed enquiry or proposal request. `customLength`: the
- * request set a custom length and price, which needs bookings:price_override.
+ * request set a custom length and price, which only a Super Admin may do.
  */
 export function enquiryErrorMessage(error: unknown, customLength = false): string {
   if (isApiError(error)) {
-    if (error.code && EXPLAINED[error.code]) return EXPLAINED[error.code]!;
+    // On a multi-day charter the backend names the day that can't be proposed.
+    const day = unavailableDay(error.body);
+    if (error.code && EXPLAINED[error.code])
+      return day ? `${dayText(day, true)}: ${EXPLAINED[error.code]!}` : EXPLAINED[error.code]!;
     if (error.status === 403 && customLength)
-      return "Your account can’t set a custom length and price (it needs the price override permission). Choose a package instead.";
+      return "Only a Super Admin can set a custom length and price. Choose a package instead.";
     if (error.status === 403) return "Your account doesn’t have access to enquiries.";
     if (error.status === 404) return "This enquiry or proposal no longer exists.";
   }

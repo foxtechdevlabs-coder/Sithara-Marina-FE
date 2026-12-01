@@ -22,7 +22,9 @@ import { cx } from "@/lib/cx";
 import { getEnquiry, publishProposal } from "@/services/admin/enquiries.service";
 
 import {
+  dateRangeText,
   dayText,
+  daysText,
   enquiryErrorMessage,
   proposalActions,
   proposalLengthText,
@@ -118,15 +120,22 @@ export function ProposalPreview({
       >
         {e.contact.full_name} · {e.contact.email}
         <br />
-        {p.yacht.name} · {dayText(p.date, true)} · {p.start_time}–{p.end_time} ·{" "}
-        {proposalLengthText(p)}
+        {p.yacht.name} · {dateRangeText(p.date, p.end_date)}
+        {p.days > 1 ? ` (${daysText(p.days)})` : ""} · {p.start_time}–{p.end_time}
+        {p.days > 1 ? " each day" : ""} · {proposalLengthText(p)}
         <br />
         {p.guests} guests ·{" "}
         {total === null ? "total shown once GST is set" : `${formatRupees(total)} incl. GST`}
         <span className="block text-[11px]">
           Charter {formatRupees(pr.charter_amount)}
-          {pr.addons.map((a) => ` · ${a.name} × ${a.quantity} ${formatRupees(a.amount)}`)} ·
-          Subtotal {formatRupees(pr.subtotal)}
+          {pr.special_price && pr.standard_amount !== null
+            ? ` (special price; standard ${formatRupees(pr.standard_amount)})`
+            : ""}
+          {pr.addons.map(
+            (a) =>
+              ` · ${a.name} × ${a.quantity}${a.dates?.length ? ` on ${a.dates.map((d) => dayText(d)).join(", ")}` : ""} ${formatRupees(a.amount)}`,
+          )}{" "}
+          · Subtotal {formatRupees(pr.subtotal)}
           {pr.tax_amount !== null &&
             ` · GST${pr.tax_rate !== null ? ` ${pr.tax_rate}%` : ""} ${formatRupees(pr.tax_amount)}`}
         </span>

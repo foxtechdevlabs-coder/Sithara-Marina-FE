@@ -48,6 +48,8 @@ export interface CharterView {
   /** Null when the backend gives no way to know the date it ends. */
   endDate: string | null;
   endTime: string | null;
+  /** Every day of a multi-day charter, in order (same start and end each day); one day: [date]. */
+  days: string[];
   packageName: string | null;
   durationMinutes: number | null;
   guests: number;
@@ -98,6 +100,7 @@ export function charterFromSession(session: CheckoutSession, yacht?: YachtDetail
     startTime: slot.start_time,
     endDate: end.date,
     endTime: end.time,
+    days: slot.dates.length ? slot.dates : [slot.date],
     // A custom proposal has no package: its agreed duration is shown instead.
     packageName: slot.duration_minutes !== null ? null : slot.slot_type_name,
     durationMinutes: duration,
@@ -116,6 +119,7 @@ export function charterFromBooking(booking: Booking, yacht?: YachtDetail): Chart
     startTime: slot.start_time,
     endDate: todayIn(slot.time_zone, new Date(slot.ends_at)),
     endTime: slot.end_time,
+    days: booking.charter?.days.map((day) => day.date) ?? [slot.date],
     packageName: slot.slot_type_name,
     durationMinutes: Number.isFinite(minutes) && minutes > 0 ? minutes : null,
     guests: booking.guest_count,
@@ -151,7 +155,22 @@ export function priceFromSession(session: CheckoutSession, taxLabel: string): Pr
   };
 }
 
-export function priceFromBooking({ pricing }: Booking): PriceView {
+export function priceFromBooking({ pricing, charter }: Booking): PriceView {
+  // A multi-day charter: this booking's pricing is one day's part, while the one
+  // payment takes the whole charter, so the charter's totals are shown.
+  if (charter) {
+    return {
+      currency: pricing.currency,
+      charter: null,
+      addons: [],
+      addonsTotal: null,
+      taxable: charter.subtotal,
+      taxLabel: pricing.tax_label,
+      taxRate: pricing.tax_rate,
+      tax: charter.tax_amount,
+      total: charter.total_amount,
+    };
+  }
   return {
     currency: pricing.currency,
     charter: pricing.charter_amount,
@@ -167,9 +186,12 @@ export function priceFromBooking({ pricing }: Booking): PriceView {
   };
 }
 
-/** "Aurora · Fri, 13 Nov · 4 guests", for the closed charter section. */
+const multiDay = (charter: CharterView) => charter.days.length > 1;
+const lastDay = (charter: CharterView) => charter.days[charter.days.length - 1]!;
+
+/** "Aurora · Fri, 13 Nov · 4 guests" ("Fri, 13 Nov – Sun, 15 Nov" for several days), for the closed charter section. */
 export const charterSummary = (charter: CharterView) =>
-  `${charter.yachtName} · ${formatShortDay(charter.date)} · ${charter.guests} ${charter.guests === 1 ? "guest" : "guests"}`;
+  `${charter.yachtName} · ${multiDay(charter) ? `${formatShortDay(charter.date)} – ${formatShortDay(lastDay(charter))}` : formatShortDay(charter.date)} · ${charter.guests} ${charter.guests === 1 ? "guest" : "guests"}`;
 
 // ── Page frame ──────────────────────────────────────────────────────────────
 
@@ -416,27 +438,47 @@ interface CharterDetailsProps {
 }
 
 export function CharterDetails({ charter, guestControl, changeHref }: CharterDetailsProps) {
-  const facts: { label: string; value: ReactNode }[] = [
-    { label: "Charter date", value: formatDay(charter.date) },
-    { label: "Embark", value: atTime(charter.date, charter.startTime) },
-    {
-      label: "Disembark",
-      value: charter.endTime
-        ? charter.endDate
-          ? atTime(charter.endDate, charter.endTime)
-          : formatClockTime(charter.endTime)
-        : "Confirmed by your captain",
-    },
+  const days = charter.days.length;
+  const facts: { label: string; value: ReactNode }[] = multiDay(charter)
+    ? [
+        {
+          label: "Charter dates",
+          value: `${formatDay(charter.date)} – ${formatDay(lastDay(charter))} · ${days} days`,
+        },
+        { label: "Embark, each day", value: formatClockTime(charter.startTime) },
+        {
+          label: "Disembark, each day",
+          value: charter.endTime ? formatClockTime(charter.endTime) : "Confirmed by your captain",
+        },
+      ]
+    : [
+        { label: "Charter date", value: formatDay(charter.date) },
+        { label: "Embark", value: atTime(charter.date, charter.startTime) },
+        {
+          label: "Disembark",
+          value: charter.endTime
+            ? charter.endDate
+              ? atTime(charter.endDate, charter.endTime)
+              : formatClockTime(charter.endTime)
+            : "Confirmed by your captain",
+        },
+      ];
+  facts.push(
     ...(charter.packageName ? [{ label: "Package", value: charter.packageName }] : []),
     ...(charter.durationMinutes !== null
-      ? [{ label: "Duration", value: formatDuration(charter.durationMinutes) }]
+      ? [
+          {
+            label: days > 1 ? "Duration, each day" : "Duration",
+            value: formatDuration(charter.durationMinutes),
+          },
+        ]
       : []),
     {
       label: "Guests",
       value: guestControl ?? `${charter.guests} ${charter.guests === 1 ? "guest" : "guests"}`,
     },
     ...(charter.cruisingArea ? [{ label: "Cruising area", value: charter.cruisingArea }] : []),
-  ];
+  );
 
   return (
     <div>
@@ -580,13 +622,14 @@ const looksLikePhone = (value: string | null | undefined): value is string =>
 
 /** The dark navy summary beside the accordions: the yacht, its dates and what is payable. */
 export function BookingCard({ charter, price, settings, unavailable, pay }: BookingCardProps) {
-  const dates =
-    charter.endDate && charter.endDate !== charter.date
+  const dates = multiDay(charter)
+    ? `${formatShortDay(charter.date)} – ${formatShortDay(lastDay(charter))} (${charter.days.length} days)`
+    : charter.endDate && charter.endDate !== charter.date
       ? `${formatShortDay(charter.date)} – ${formatShortDay(charter.endDate)}`
       : formatShortDay(charter.date);
   const facts: [string, string][] = [
     ["Dates", dates],
-    ["Embark", formatClockTime(charter.startTime)],
+    [multiDay(charter) ? "Embark, each day" : "Embark", formatClockTime(charter.startTime)],
     ...(charter.durationMinutes !== null
       ? ([["Duration", formatDuration(charter.durationMinutes)]] as [string, string][])
       : []),

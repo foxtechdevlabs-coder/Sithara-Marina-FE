@@ -30,6 +30,8 @@ export function credentialOptions(checkoutToken: string | null) {
 export interface CheckoutAddon {
   addon_id: string;
   quantity: number;
+  /** On a multi-day charter (from a proposal), the days it is for, each charged once; required there. */
+  dates?: string[];
 }
 
 /** What is being priced or booked. Identifiers and quantities only. */
@@ -51,7 +53,10 @@ const pricedAddonSchema = z.object({
   name: z.string(),
   quantity: z.number(),
   unit_price: z.number(),
+  /** Unit price × quantity × the number of days it is for. */
   amount: z.number(),
+  /** The days it is for, on a multi-day charter. */
+  dates: z.array(z.string()).optional(),
 });
 
 const quoteSchema = z.object({
@@ -185,12 +190,24 @@ const sessionSchema = z.object({
      * proposal); null for a package. Its length, price and guests are fixed.
      */
     duration_minutes: z.number().nullable().default(null),
+    /** The first (or only) day. */
     date: z.string(),
+    /** The last day of a multi-day charter (from a proposal); null for one day. */
+    end_date: z.string().nullable().optional().default(null),
+    /** Every day of the charter, in order. */
+    dates: z.array(z.string()).optional().default([]),
+    /** Start and end, the same every day. */
     start_time: z.string(),
     end_time: z.string().nullable(),
   }),
   guests: z.number(),
-  addons: z.array(z.object({ addon_id: z.string(), quantity: z.number() })),
+  addons: z.array(
+    z.object({
+      addon_id: z.string(),
+      quantity: z.number(),
+      dates: z.array(z.string()).optional(),
+    }),
+  ),
   contact: z.object({
     full_name: z.string(),
     email: z.string(),
@@ -253,6 +270,14 @@ const holdSchema = z.object({
   expires_at: z.string(),
   /** By the server's clock, for the countdown. */
   remaining_seconds: z.number(),
+  /**
+   * Each day held, in order (one for a single day), all with the same deadline.
+   * Any of their hold ids opens the whole charter; releasing any releases every day.
+   */
+  days: z
+    .array(z.object({ hold_id: z.string(), date: z.string() }))
+    .optional()
+    .default([]),
   guests: z.number(),
 });
 export type Hold = z.infer<typeof holdSchema>;

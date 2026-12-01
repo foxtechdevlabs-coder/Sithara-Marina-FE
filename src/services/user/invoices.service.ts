@@ -24,7 +24,14 @@ const invoiceSchema = z.object({
   addons_price_paise: z.number(),
   gst_rate_applied: z.number(),
   gst_amount_paise: z.number(),
+  /** What was paid, less any refunds on a revised invoice. */
   total_amount_paise: z.number(),
+  /** Refunds given back by this invoice's date, GST included; 0 on the first invoice. */
+  refunded_paise: z.number().optional().default(0),
+  /** The GST inside refunded_paise. */
+  refund_gst_paise: z.number().optional().default(0),
+  /** The invoice this revised one replaces after a refund; null on the first. */
+  revises_invoice_id: z.string().nullable().optional().default(null),
   payment_method: z.enum(["gateway", "cash", "bank_transfer"]).nullable(),
   payment_reference: z.string().nullable(),
   /** A signed link to the PDF, valid for one hour. */

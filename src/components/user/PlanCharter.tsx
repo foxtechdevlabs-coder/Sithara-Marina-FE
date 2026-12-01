@@ -19,8 +19,10 @@ import { cx } from "@/lib/cx";
 import { isApiError } from "@/services/http/api-error";
 import { getBackendErrorDetails } from "@/services/http/backend-error";
 import {
+  charterEndDate,
   createEnquiry,
   ENQUIRY_BUDGET_MAX_LENGTH,
+  ENQUIRY_DAYS_MAX,
   ENQUIRY_CONTEXT_MAX_BYTES,
   ENQUIRY_DESTINATION_MAX_LENGTH,
   ENQUIRY_DESTINATIONS_MAX,
@@ -79,21 +81,13 @@ const luxuryOptions = [
 ];
 const budgetOptions = ["Under ₹ 10 lakh", "₹ 10–25 lakh", "₹ 25 lakh +", "Not sure yet"];
 
-/**
- * Charter lengths a customer can ask for, in minutes. The enquiry API has no
- * duration field, so the choice is sent in `context.duration_minutes`, which the
- * backend stores as sent and the admin enquiry view shows as "Requested duration".
- */
-const durationOptions = [60, 90, 120, 180, 240, 300, 360, 480, 600, 720];
+/** "4 hours", "1 hour", "2 h 30 min": a package's daily length. */
 const durationLabel = (minutes: number) =>
   minutes % 60
     ? `${Math.floor(minutes / 60)} h ${minutes % 60} min`
     : minutes === 60
       ? "1 hour"
       : `${minutes / 60} hours`;
-
-/** The most days a customer can ask for in one enquiry. */
-export const ENQUIRY_DAYS_MAX = 30;
 
 /** The largest expected amount accepted, in rupees (₹ 10 crore). */
 const EXPECTED_AMOUNT_MAX = 100_000_000;
@@ -793,8 +787,11 @@ export default function PlanCharter({
   /** The budget the customer typed with Other (at most one; a new one replaces it). */
   const [ownBudget, setOwnBudget] = useState<string[]>([]);
   const [contactMethod, setContactMethod] = useState("Email");
-  /** Requested charter length in minutes, as a select value; empty: not sure yet. */
-  const [duration, setDuration] = useState("");
+  /**
+   * The preferred daily package: one of the chosen yacht's packages (its id);
+   * empty: not sure yet. Its length is sent as `duration_minutes`.
+   */
+  const [packageId, setPackageId] = useState("");
   /** Optional number of days the yacht is wanted for, as typed (digits). */
   const [days, setDays] = useState("");
   /** Expected amount in rupees, as typed (digits and commas). */
@@ -816,6 +813,9 @@ export default function PlanCharter({
   const detailLoaded = detail.data?.slug === yachtSlug ? detail.data : null;
   const capacity = yacht ? (detailLoaded?.capacity ?? yacht.capacity) : null;
   const overCapacity = capacity !== null && adults + children > capacity;
+  // Daily lengths follow the chosen yacht's own packages (GET /yachts/{slug}).
+  const packages = yacht ? (detailLoaded?.slot_types ?? []) : [];
+  const chosenPackage = packages.find((p) => p.id === packageId) ?? null;
   const clearError = (key: FieldKey) =>
     setFieldErrors((current) => (current[key] ? { ...current, [key]: undefined } : current));
   const errorText = (key: FieldKey) =>
@@ -891,15 +891,21 @@ export default function PlanCharter({
       errors.amount = "Enter an amount in whole rupees, e.g. 150000.";
     }
 
-    // Optional: how many days the yacht is wanted for. Sent in `context.days`
-    // (the enquiry API has no field of its own for it).
+    // Optional: how many days the yacht is wanted for, counted from the preferred
+    // date. Sent as the last day (`end_date`); one day needs no end date.
     const dayCount = days ? Number(days) : null;
     if (
       dayCount !== null &&
       (!Number.isInteger(dayCount) || dayCount < 1 || dayCount > ENQUIRY_DAYS_MAX)
     ) {
       errors.days = `Enter a number of days from 1 to ${ENQUIRY_DAYS_MAX}.`;
+    } else if (dayCount !== null && dayCount > 1 && !startDate) {
+      errors.days = "Choose a preferred date first: the days are counted from it.";
     }
+    const endDate =
+      dayCount !== null && dayCount > 1 && startDate && !errors.days && !errors.start
+        ? charterEndDate(startDate, dayCount)
+        : null;
 
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0 || !phone.success) {
@@ -915,15 +921,14 @@ export default function PlanCharter({
     // "Photographer, Live music".
     const trimmedPreferences = chosenLuxuries.join(", ");
     // Choices with no field of their own in POST /enquiries stay in `context`,
-    // stored as sent. Destinations, occasion, budget and preferences have their own.
+    // stored as sent. The days (`end_date`), daily length (`duration_minutes`) and
+    // expected amount (`expected_amount`, paise) have fields of their own. Charters
+    // are booked in days, so no start time is asked for.
     const context: Record<string, unknown> = {
       flexible_dates: flexibleDates,
       adults,
       children,
       contact_method: contactMethod,
-      ...(duration ? { duration_minutes: Number(duration) } : {}),
-      ...(dayCount !== null ? { days: dayCount } : {}),
-      ...(amountRupees !== null ? { expected_amount_paise: amountRupees * 100 } : {}),
     };
     // Never dropped quietly: if the choices were ever too large to store, say so.
     if (new TextEncoder().encode(JSON.stringify(context)).length > ENQUIRY_CONTEXT_MAX_BYTES) {
@@ -938,7 +943,10 @@ export default function PlanCharter({
       phone: phone.data,
       ...(yacht ? { yacht_id: yacht.id } : {}),
       ...(startDate ? { preferred_date: startDate } : {}),
+      ...(endDate ? { end_date: endDate } : {}),
       guests,
+      ...(chosenPackage ? { duration_minutes: chosenPackage.duration_minutes } : {}),
+      ...(amountRupees !== null ? { expected_amount: amountRupees * 100 } : {}),
       ...(message ? { message } : {}),
       ...(places.length > 0 ? { destinations: places } : {}),
       ...(trimmedOccasion ? { occasion: trimmedOccasion } : {}),
@@ -1101,22 +1109,36 @@ export default function PlanCharter({
               </div>
               <div className="min-w-0">
                 <label htmlFor="duration" className={labelClass}>
-                  Charter duration
+                  Preferred daily package
                 </label>
                 <select
                   id="duration"
-                  value={duration}
-                  onChange={(event) => setDuration(event.currentTarget.value)}
-                  className={cx(fieldClass, "mt-[8px] cursor-pointer")}
+                  value={chosenPackage ? packageId : ""}
+                  disabled={!yacht || !packages.length}
+                  aria-describedby="duration-hint"
+                  onChange={(event) => setPackageId(event.currentTarget.value)}
+                  className={cx(fieldClass, "mt-[8px] cursor-pointer disabled:cursor-not-allowed")}
                   style={{ borderColor: BORDER }}
                 >
                   <option value="">Not sure yet</option>
-                  {durationOptions.map((minutes) => (
-                    <option key={minutes} value={minutes}>
-                      {durationLabel(minutes)}
+                  {packages.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} · {durationLabel(p.duration_minutes)}
                     </option>
                   ))}
                 </select>
+                <p
+                  id="duration-hint"
+                  className="mt-[6px] text-[13px] leading-[18px] text-[#6b7178]"
+                >
+                  {!yacht
+                    ? "Choose a yacht to pick one of its packages."
+                    : detail.loading && !detailLoaded
+                      ? "Loading this yacht’s packages…"
+                      : !packages.length
+                        ? "This yacht has no packages listed yet."
+                        : "The length of each charter day, from this yacht’s packages."}
+                </p>
               </div>
               <div className="min-w-0">
                 <label htmlFor="days" className={labelClass}>
@@ -1142,7 +1164,7 @@ export default function PlanCharter({
                   errorText("days")
                 ) : (
                   <p id="days-hint" className="mt-[6px] text-[13px] leading-[18px] text-[#6b7178]">
-                    How many days you’d like the yacht for.
+                    {`How many days in a row, from the preferred date (up to ${ENQUIRY_DAYS_MAX}).`}
                   </p>
                 )}
               </div>

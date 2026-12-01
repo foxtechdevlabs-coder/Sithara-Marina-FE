@@ -160,7 +160,11 @@ describe("cancellations", () => {
 
     const url = new URL(calls[0]?.url ?? "");
     expect(url.pathname).toBe("/me/cancellation-requests");
-    expect(Object.fromEntries(url.searchParams)).toEqual({ page: "2", limit: "10", status: "approved" });
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      page: "2",
+      limit: "10",
+      status: "approved",
+    });
     expect(list.total).toBe(31);
   });
 
@@ -184,7 +188,10 @@ describe("enquiries and proposals", () => {
 
     const list = await getMyEnquiries({ page: 1, limit: 10 });
 
-    expect(Object.fromEntries(new URL(calls[0]?.url ?? "").searchParams)).toEqual({ page: "1", limit: "10" });
+    expect(Object.fromEntries(new URL(calls[0]?.url ?? "").searchParams)).toEqual({
+      page: "1",
+      limit: "10",
+    });
     expect(list.items[0]?.yacht).toBeNull();
     expect(list.items[0]?.guests).toBeNull();
   });
@@ -214,7 +221,11 @@ describe("enquiries and proposals", () => {
 
     expect(calls[0]?.url).toBe(`${API}/me/proposals/p-1/accept`);
     expect(calls[0]?.body).toEqual({});
-    expect(accepted).toMatchObject({ next_step: "checkout", checkout_session_id: "cs-9", price_changed: true });
+    expect(accepted).toMatchObject({
+      next_step: "checkout",
+      checkout_session_id: "cs-9",
+      price_changed: true,
+    });
   });
 
   it("rejects with the comment and returns the proposal", async () => {
@@ -283,7 +294,6 @@ describe("new enquiry", () => {
 
   it.each([
     ["slot_type_id", { slot_type_id: "3fa85f64-5717-4562-b3fc-2c963f66afa6" }],
-    ["preferred_start_time", { preferred_start_time: "16:00" }],
     ["preferred_end_date", { preferred_end_date: "2026-12-22" }],
     ["duration", { duration: "A day" }],
   ])("never sends the retired %s (refused before any request)", async (_name, extra) => {
@@ -295,12 +305,48 @@ describe("new enquiry", () => {
     expect(calls).toHaveLength(0);
   });
 
+  it("sends a multi-day charter's last day and the daily start time", async () => {
+    const { createEnquiry } = await enquiries();
+    const calls = stub(CREATED, 201);
+    await createEnquiry({
+      full_name: "Asha",
+      phone: "+919876543210",
+      preferred_date: "2026-12-20",
+      end_date: "2026-12-22",
+      preferred_start_time: "09:00",
+    });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.body).toMatchObject({
+      preferred_date: "2026-12-20",
+      end_date: "2026-12-22",
+      preferred_start_time: "09:00",
+    });
+  });
+
+  it.each([
+    ["an end date without a first day", { end_date: "2026-12-22" }],
+    ["an end date before the first day", { preferred_date: "2026-12-20", end_date: "2026-12-19" }],
+    ["more than 14 days", { preferred_date: "2026-12-01", end_date: "2026-12-15" }],
+    ["a start time that isn't HH:mm", { preferred_start_time: "4pm" }],
+  ])("refuses %s before any request", async (_name, extra) => {
+    const { createEnquiry } = await enquiries();
+    const calls = stub(CREATED, 201);
+    await expect(
+      createEnquiry({ full_name: "Asha", phone: "+919876543210", ...extra }),
+    ).rejects.toThrow();
+    expect(calls).toHaveLength(0);
+  });
+
   it("refuses values the backend would reject, before any request", async () => {
     const { createEnquiry } = await enquiries();
     const calls = stub(CREATED, 201);
     const base = { full_name: "Asha", phone: "+919876543210" };
-    await expect(createEnquiry({ ...base, destinations: "Kochi" as unknown as string[] })).rejects.toThrow();
-    await expect(createEnquiry({ ...base, destinations: Array.from({ length: 11 }, (_, i) => `P${i}`) })).rejects.toThrow();
+    await expect(
+      createEnquiry({ ...base, destinations: "Kochi" as unknown as string[] }),
+    ).rejects.toThrow();
+    await expect(
+      createEnquiry({ ...base, destinations: Array.from({ length: 11 }, (_, i) => `P${i}`) }),
+    ).rejects.toThrow();
     await expect(createEnquiry({ ...base, occasion: "x".repeat(101) })).rejects.toThrow();
     await expect(createEnquiry({ ...base, yacht_id: "astra-one" })).rejects.toThrow();
     await expect(createEnquiry({ ...base, phone: "9876543210" })).rejects.toThrow();
@@ -311,7 +357,11 @@ describe("new enquiry", () => {
 
   it("sends no credential for a guest", async () => {
     const { registerAuthHandlers } = await import("@/services/http/auth-handlers");
-    registerAuthHandlers({ getAccessToken: () => null, refresh: async () => false, onSessionExpired: () => {} });
+    registerAuthHandlers({
+      getAccessToken: () => null,
+      refresh: async () => false,
+      onSessionExpired: () => {},
+    });
     const { createEnquiry } = await enquiries();
     const calls = stub(CREATED, 201);
     await createEnquiry({ full_name: "Asha", email: "asha@example.com", phone: "+919876543210" });
@@ -320,13 +370,17 @@ describe("new enquiry", () => {
 
   it("keeps Retry-After readable on a 429", async () => {
     const { createEnquiry } = await enquiries();
-    vi.stubGlobal("fetch", async () =>
-      new Response(JSON.stringify({ statusCode: 429, message: "Too Many Requests" }), {
-        status: 429,
-        headers: { "Retry-After": "42" },
-      }),
+    vi.stubGlobal(
+      "fetch",
+      async () =>
+        new Response(JSON.stringify({ statusCode: 429, message: "Too Many Requests" }), {
+          status: 429,
+          headers: { "Retry-After": "42" },
+        }),
     );
-    const error = await createEnquiry({ full_name: "A", phone: "+919876543210" }).catch((e: unknown) => e);
+    const error = await createEnquiry({ full_name: "A", phone: "+919876543210" }).catch(
+      (e: unknown) => e,
+    );
     expect(error).toMatchObject({ status: 429, retryAfterSeconds: 42 });
   });
 });
