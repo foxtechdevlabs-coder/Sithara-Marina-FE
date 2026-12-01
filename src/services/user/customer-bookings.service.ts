@@ -42,17 +42,21 @@ export type BookingTimeframe = "upcoming" | "past";
 /** The backend's largest page; an account rarely holds more bookings than this. */
 const PAGE_LIMIT = 100;
 
-/** GET /me/bookings?timeframe=… (first page of up to 100). */
+/**
+ * GET /me/bookings?timeframe=…&page=…&limit=… The backend pages the list (limit
+ * 1–100) and reports the `total`. Without `paging`: the first page of up to 100.
+ */
 export async function listMyBookings(
   timeframe: BookingTimeframe,
   signal?: AbortSignal,
-): Promise<{ items: BookingSummary[]; total: number }> {
+  paging: { page?: number; limit?: number } = {},
+): Promise<{ items: BookingSummary[]; total: number; page: number; limit: number }> {
   const page = await apiClient.get("/me/bookings", {
-    query: { timeframe, limit: PAGE_LIMIT },
+    query: { timeframe, page: paging.page ?? 1, limit: paging.limit ?? PAGE_LIMIT },
     signal,
     schema: paged(bookingSummarySchema),
   });
-  return { items: page.items, total: page.total };
+  return { items: page.items, total: page.total, page: page.page, limit: page.limit };
 }
 
 const cancellationRequestStatusSchema = z.enum(["pending", "approved", "rejected"]);

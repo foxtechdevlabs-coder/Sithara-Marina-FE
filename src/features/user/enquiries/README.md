@@ -8,3 +8,6 @@
 `POST /me/proposals/{id}/accept` and `/reject` (`src/services/user/enquiries.service.ts`). Accepting with
 `next_step: "checkout"` opens the returned checkout session in the existing `/checkout` (bearer token, no
 draft); when `price_changed` is true the review page says so, and the customer accepts today's total there.
+Once the backend reports a booking waiting for payment (`booking_awaiting_payment`), Pay now opens that
+booking's payment step (`payExistingBooking`), never the session's review page again; My Bookings uses the
+same for a `pending_payment` booking on a live hold.

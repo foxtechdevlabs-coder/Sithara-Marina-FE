@@ -21,7 +21,6 @@ import { getBackendErrorDetails } from "@/services/http/backend-error";
 import {
   charterEndDate,
   createEnquiry,
-  ENQUIRY_BUDGET_MAX_LENGTH,
   ENQUIRY_DAYS_MAX,
   ENQUIRY_CONTEXT_MAX_BYTES,
   ENQUIRY_DESTINATION_MAX_LENGTH,
@@ -79,7 +78,6 @@ const luxuryOptions = [
   "Airport transfers",
   "Ayurvedic spa",
 ];
-const budgetOptions = ["Under ₹ 10 lakh", "₹ 10–25 lakh", "₹ 25 lakh +", "Not sure yet"];
 
 /** "4 hours", "1 hour", "2 h 30 min": a package's daily length. */
 const durationLabel = (minutes: number) =>
@@ -91,7 +89,7 @@ const durationLabel = (minutes: number) =>
 
 /** The largest expected amount accepted, in rupees (₹ 10 crore). */
 const EXPECTED_AMOUNT_MAX = 100_000_000;
-/** Turns into a small field for the customer's own occasion, luxury or budget. */
+/** Turns into a small field for the customer's own occasion or luxury. */
 const OTHER = "Other";
 const contactMethods = ["Email", "Phone call", "WhatsApp"];
 const steps = [
@@ -120,7 +118,6 @@ type FieldKey =
   | "guests"
   | "destinations"
   | "occasion"
-  | "budget"
   | "amount"
   | "days"
   | "message"
@@ -782,10 +779,6 @@ export default function PlanCharter({
   /** Chosen luxuries, suggested and the customer's own, in the order chosen. */
   const [chosenLuxuries, setChosenLuxuries] = useState<string[]>([]);
   const [ownLuxuries, setOwnLuxuries] = useState<string[]>([]);
-  /** The chosen budget (at most one): a suggestion or the customer's own. */
-  const [budget, setBudget] = useState<string[]>([]);
-  /** The budget the customer typed with Other (at most one; a new one replaces it). */
-  const [ownBudget, setOwnBudget] = useState<string[]>([]);
   const [contactMethod, setContactMethod] = useState("Email");
   /**
    * The preferred daily package: one of the chosen yacht's packages (its id);
@@ -875,11 +868,6 @@ export default function PlanCharter({
     if (occasionText.length > ENQUIRY_OCCASION_MAX_LENGTH) {
       errors.occasion = `Please choose fewer occasions: together they can be up to ${ENQUIRY_OCCASION_MAX_LENGTH} characters.`;
     }
-    // The budget: one choice, sent as one text of up to 100 characters.
-    const budgetText = budget.join(", ");
-    if (budgetText.length > ENQUIRY_BUDGET_MAX_LENGTH) {
-      errors.budget = `Please keep your budget under ${ENQUIRY_BUDGET_MAX_LENGTH} characters.`;
-    }
 
     // An optional expected amount: whole rupees, sent in paise like every other API amount.
     const amountText = expectedAmount.replace(/[,\s]/g, "");
@@ -914,9 +902,8 @@ export default function PlanCharter({
     }
 
     const places = destinations;
-    // Every chosen occasion and budget (suggested and own), each as one string.
+    // Every chosen occasion (suggested and own), as one string.
     const trimmedOccasion = occasionText.trim();
-    const trimmedBudget = budgetText.trim();
     // Chosen luxuries, suggested and the customer's own (Other), as one list:
     // "Photographer, Live music".
     const trimmedPreferences = chosenLuxuries.join(", ");
@@ -950,7 +937,6 @@ export default function PlanCharter({
       ...(message ? { message } : {}),
       ...(places.length > 0 ? { destinations: places } : {}),
       ...(trimmedOccasion ? { occasion: trimmedOccasion } : {}),
-      ...(trimmedBudget ? { budget: trimmedBudget } : {}),
       ...(trimmedPreferences ? { preferences: trimmedPreferences } : {}),
       context,
     };
@@ -1235,25 +1221,6 @@ export default function PlanCharter({
               maxLength={100}
               placeholder="Your own, e.g. live music"
             />
-            <ChipsWithOther
-              label="Indicative budget for the charter"
-              hint="Optional"
-              options={budgetOptions}
-              selected={budget}
-              onSelectedChange={(next) => {
-                setBudget(next);
-                clearError("budget");
-              }}
-              custom={ownBudget}
-              onCustomChange={(next) => {
-                setOwnBudget(next);
-                clearError("budget");
-              }}
-              // One budget: a suggestion or the customer's own amount, never both.
-              maxLength={ENQUIRY_BUDGET_MAX_LENGTH}
-              placeholder="e.g. Around ₹1 lakh"
-            />
-            {errorText("budget")}
             <div className="mt-[24px] max-w-[320px]">
               <label htmlFor="amount" className={labelClass}>
                 Expected amount (₹) · optional
