@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 
 import { INK, SANS } from "@/components/user/marina-chrome";
 import { userRoutes } from "@/constants/routes";
+import { gmailComposeUrl } from "@/lib/gmail-compose";
 
 /*
  * TEMPORARY DRAFT. Written from what this website actually does (forms, bookings,
@@ -230,7 +231,15 @@ export function PrivacyPolicy() {
               Sithara Marina, Kerala, India
               <br />
               Email:{" "}
-              <a href={`mailto:${CONTACT_EMAIL}`} className={linkClass}>
+              {/* Gmail in the browser: a mailto: link opens nothing on a computer
+                  without an email app set up (common on Windows). */}
+              <a
+                href={gmailComposeUrl(CONTACT_EMAIL)}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`Email ${CONTACT_EMAIL} in Gmail (opens in a new tab)`}
+                className={linkClass}
+              >
                 {CONTACT_EMAIL}
               </a>
               <br />

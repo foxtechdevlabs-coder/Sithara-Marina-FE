@@ -6,6 +6,7 @@ import type { CSSProperties, ReactNode } from "react";
 
 import { SectionLink } from "@/components/user/section-link";
 import { userRoutes } from "@/constants/routes";
+import { gmailComposeUrl } from "@/lib/gmail-compose";
 
 /*
  * Shared chrome for the Figma-designed pages (yacht details, plan your charter):
@@ -169,7 +170,15 @@ export function MarinaFooter() {
           <a href="tel:+919724553452" className="hover:text-white">
             +919724553452
           </a>
-          <a href="mailto:sitharamarina@gmail.com" className="hover:text-white">
+          {/* Gmail in the browser: a mailto: link opens nothing on a computer
+              without an email app set up (common on Windows). */}
+          <a
+            href={gmailComposeUrl("sitharamarina@gmail.com")}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Email sitharamarina@gmail.com in Gmail (opens in a new tab)"
+            className="hover:text-white"
+          >
             sitharamarina@gmail.com
           </a>
         </div>
