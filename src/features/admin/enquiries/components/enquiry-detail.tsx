@@ -196,12 +196,6 @@ function EnquiryTab({
               </p>
             </div>
             <div>
-              <p className="text-[11px]">Budget / proposed amount</p>
-              <p className="text-[22px] leading-[30px]" style={{ color: "#0d1b2a" }}>
-                {facts.budget ?? "Not given"}
-              </p>
-            </div>
-            <div>
               <p className="text-[11px]">Requested duration</p>
               <p className="text-[22px] leading-[30px]" style={{ color: "#0d1b2a" }}>
                 {facts.request.find(([t]) => t === "Requested duration")?.[1] ?? "Not given"}
@@ -218,12 +212,7 @@ function EnquiryTab({
             className="mt-[16px] whitespace-pre-line text-[#0d1b2a]"
             items={facts.request.filter(
               ([term]) =>
-                ![
-                  "Budget / proposed amount",
-                  "Expected amount",
-                  "Requested duration",
-                  "Number of days",
-                ].includes(term),
+                !["Expected amount", "Requested duration", "Number of days"].includes(term),
             )}
           />
         </Card>

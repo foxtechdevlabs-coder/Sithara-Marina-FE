@@ -374,7 +374,7 @@ describe("everything the customer sent", () => {
       Yacht: "Astra One",
       Destinations: "Kochi backwaters, Marari beach",
       Occasion: "Anniversary",
-      "Budget / proposed amount": "Around ₹1 lakh",
+      Budget: "Around ₹1 lakh",
       "Requirements and preferences": PREFERENCES,
       Message: "A quiet evening.",
       "Requested duration": "5 h",
@@ -427,7 +427,8 @@ describe("everything the customer sent", () => {
     expect(facts["Preferred date"]).toBe("Not given");
     expect(facts.Guests).toBe("Not given");
     expect(facts.Yacht).toBe("Flexible: any yacht");
-    expect(facts["Budget / proposed amount"]).toBe("Not given");
+    // No budget: no row at all (never "Not given").
+    expect(Object.keys(facts).some((t) => t.startsWith("Budget"))).toBe(false);
   });
 
   it("labels any other context value readably", () => {

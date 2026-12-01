@@ -283,7 +283,8 @@ export function enquiryFacts(e: Omit<EnquiryDetail, "proposals" | "history">): E
     ["Yacht", e.yacht ? e.yacht.name : "Flexible: any yacht"],
     ["Destinations", e.destinations.length ? e.destinations.join(", ") : none],
     ["Occasion", e.occasion ?? none],
-    ["Budget / proposed amount", e.budget ?? none],
+    // The free-text budget (a range or "flexible"): listed only when the customer gave one.
+    ...(e.budget ? ([["Budget", e.budget]] as [string, string][]) : []),
     ["Expected amount", expectedAmount !== null ? rupees(expectedAmount) : none],
     ["Requirements and preferences", e.preferences ?? none],
     ["Message", e.message ?? none],
