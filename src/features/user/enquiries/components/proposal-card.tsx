@@ -18,6 +18,7 @@ import {
   type SummaryRow,
 } from "@/features/user/checkout/components/checkout-ui";
 import { continueProposalCheckout } from "@/features/user/checkout/utils/checkout-store";
+import { payExistingBooking } from "@/features/user/payments/utils/pay-intent";
 import { DetailGrid, StatusPill } from "@/features/user/profile/components/account-ui";
 import {
   accountErrorMessage,
@@ -38,6 +39,7 @@ import {
 
 import { addonLabel, charterDates, daysLabel } from "../utils/enquiry-view";
 import { PROPOSAL_STATUS } from "./enquiry-labels";
+import { proposalNextStep } from "./proposal-detail";
 
 type Decision = "accept" | "reject";
 
@@ -111,7 +113,9 @@ export function ProposalCard({
   const open = proposal.status === "sent" && !expired && !enquiryClosed;
   const status =
     PROPOSAL_STATUS[expired && proposal.status === "sent" ? "expired" : proposal.status];
-  const resumable = proposal.status === "accepted" && proposal.checkout_session_id !== null;
+  // The same rule as the proposal page: pay an existing booking, never re-run its checkout.
+  const next = proposalNextStep(proposal);
+  const resumable = next.kind === "checkout" || next.kind === "pay";
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -303,13 +307,14 @@ export function ProposalCard({
             <button
               type="button"
               onClick={() => {
-                continueProposalCheckout(proposal.checkout_session_id as string, false);
+                if (next.kind === "pay") payExistingBooking(next.bookingId);
+                else if (next.kind === "checkout") continueProposalCheckout(next.sessionId, false);
                 router.push(userRoutes.checkout);
               }}
               className={primaryButtonClass}
               style={primaryButtonStyle}
             >
-              Continue to checkout
+              {next.kind === "pay" ? "Pay now" : "Continue to checkout"}
             </button>
           )}
           {!open && !resumable && proposal.status === "sent" && (
