@@ -10,7 +10,6 @@ import { getPublicEnv } from "@/config/env";
 import { siteConfig, SITE_URL } from "@/config/site";
 import { BRAND_NAME } from "@/constants/brand";
 import { DEFAULT_SHARE_IMAGE, OPEN_GRAPH_DEFAULTS, TWITTER_DEFAULTS } from "@/lib/page-metadata";
-import { generateLocalBusinessSchema, generateWebsiteSchema } from "@/lib/seo-schema";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -19,7 +18,6 @@ export const metadata: Metadata = {
     template: `%s | ${BRAND_NAME}`,
   },
   description: siteConfig.description,
-  keywords: [...siteConfig.keywords],
   authors: [{ name: BRAND_NAME, url: SITE_URL }],
   creator: BRAND_NAME,
   publisher: BRAND_NAME,
@@ -32,13 +30,13 @@ export const metadata: Metadata = {
   // at the homepage. Public pages set both through `pageMetadata`.
   openGraph: {
     ...OPEN_GRAPH_DEFAULTS,
-    title: `${BRAND_NAME} — Luxury Yacht & Houseboat Charters in Kerala`,
+    title: siteConfig.title,
     description: siteConfig.description,
     images: [DEFAULT_SHARE_IMAGE],
   },
   twitter: {
     ...TWITTER_DEFAULTS,
-    title: `${BRAND_NAME} — Luxury Yacht & Houseboat Charters in Kerala`,
+    title: siteConfig.title,
     description: siteConfig.description,
     images: [{ url: DEFAULT_SHARE_IMAGE.url, alt: DEFAULT_SHARE_IMAGE.alt }],
   },
@@ -82,9 +80,6 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   // Fails `next build` (this layout is prerendered) when required public
   // configuration is missing or invalid, instead of shipping a broken bundle.
   getPublicEnv();
-
-  const businessSchema = generateLocalBusinessSchema();
-  const websiteSchema = generateWebsiteSchema();
 
   return (
     <html lang="en" className={`${inter.variable} ${instrumentSerif.variable} ${manrope.variable}`}>

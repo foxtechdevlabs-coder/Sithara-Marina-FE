@@ -13,11 +13,14 @@ import { pageMetadata } from "@/lib/page-metadata";
 import { isApiError } from "@/services/http/api-error";
 import { getYachtFilters, listYachts, type YachtCard } from "@/services/user/yachts.service";
 
-/** Filtered views (`?region=…`) all share the plain catalogue as their canonical. */
+/**
+ * Filtered views (`?region=…`) all share the plain catalogue as their canonical.
+ * Primary keyword: "luxury yacht rentals".
+ */
 export const metadata: Metadata = pageMetadata({
-  title: "Our Yachts for Private Charter",
+  title: "Luxury Yacht Rentals in Kochi, Kerala",
   description:
-    "Browse Sithara Marina yachts for private charter from Kochi. Compare guest capacity, suites and starting prices, then check availability or send an enquiry.",
+    "Browse luxury yacht rentals in Kochi with Sithara Marina. Compare guest capacity, suites and starting prices, check yacht availability and reserve online.",
   path: userRoutes.yachts,
 });
 

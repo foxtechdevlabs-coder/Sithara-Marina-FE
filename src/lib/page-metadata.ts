@@ -29,10 +29,9 @@ export const OPEN_GRAPH_DEFAULTS = {
   siteName: BRAND_NAME,
 } as const;
 
-/** Twitter fields every page needs, for the same reason. */
+/** Twitter fields every page needs, for the same reason. No X account exists, so no site or creator. */
 export const TWITTER_DEFAULTS = {
   card: "summary_large_image",
-  creator: "@SitharaMarina",
 } as const;
 
 interface PageMetadataInput {

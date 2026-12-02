@@ -5,10 +5,11 @@ import { userRoutes } from "@/constants/routes";
 import { pageMetadata } from "@/lib/page-metadata";
 import { getYacht, listYachts, type YachtCard, type YachtDetail } from "@/services/user/yachts.service";
 
+/** Primary keyword: "custom yacht charter packages" (the form asks for the occasion and promises a tailored proposal). */
 export const metadata: Metadata = pageMetadata({
-  title: "Plan Your Charter — Bespoke Yacht Journeys",
+  title: "Custom Yacht Charter Packages in Kochi",
   description:
-    "Design your custom private yacht itinerary with Sithara Marina. Tell our concierge your preferred dates, guest count, and dream destinations in Kerala or Lakshadweep.",
+    "Plan a custom yacht charter package in Kochi for your special occasion. Share your dates, guests and plans, and our concierge will send a tailored proposal.",
   path: userRoutes.planCharter,
   // Declared at the file's real size; a 1200×630 replacement is still to be supplied.
   image: {

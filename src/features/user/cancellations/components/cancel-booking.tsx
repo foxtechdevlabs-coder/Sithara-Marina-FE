@@ -170,8 +170,8 @@ function CancelBookingBody({
           ) : (
             <>
               Please speak to our concierge on{" "}
-              <a href="tel:+919724553452" className="underline underline-offset-2">
-                +91 97245 53452
+              <a href="tel:+918971984564" className="underline underline-offset-2">
+                +91 89719 84564
               </a>{" "}
               and we will help with any change to your plans.
             </>

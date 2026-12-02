@@ -21,8 +21,8 @@ const FRAME = "mx-auto w-full max-w-[1728px] px-5 lg:px-[100px]";
 const LAST_UPDATED = "23 November 2026";
 
 const CONTACT_EMAIL = "sitharamarina@gmail.com";
-const CONTACT_PHONE = "+91 97245 53452";
-const CONTACT_PHONE_HREF = "tel:+919724553452";
+const CONTACT_PHONE = "+91 89719 84564";
+const CONTACT_PHONE_HREF = "tel:+918971984564";
 
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (

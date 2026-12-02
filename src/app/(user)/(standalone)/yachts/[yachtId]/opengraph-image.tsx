@@ -1,7 +1,10 @@
 import { ImageResponse } from "next/og";
-import sharp from "sharp";
 
 import { BRAND_NAME } from "@/constants/brand";
+import {
+  encodeShareImage,
+  SHARE_IMAGE_SIZE,
+} from "@/features/user/yachts/utils/share-image-encoding";
 import { getYacht, type YachtDetail } from "@/services/user/yachts.service";
 
 /**
@@ -12,8 +15,8 @@ import { getYacht, type YachtDetail } from "@/services/user/yachts.service";
  * the photo is fetched here at request time and drawn into a 1200×630 card.
  */
 
-export const size = { width: 1200, height: 630 };
-/** A JPEG, not ImageResponse's PNG: a photo card as PNG weighs 0.8–1.6 MB, too heavy for WhatsApp. */
+export const size = SHARE_IMAGE_SIZE;
+/** Served as JPEG (see share-image-encoding.ts); PNG only if conversion fails. */
 export const contentType = "image/jpeg";
 
 /** sharp is a native Node.js module. */
@@ -23,20 +26,9 @@ export const runtime = "nodejs";
  * Drawn per request rather than prerendered: the photo URL is pre-signed and
  * different on every API answer, so it must not go through the data cache (and
  * an uncached fetch is not allowed while prerendering). The finished image is
- * cached by the CDN instead, through `CACHE_CONTROL` below.
+ * cached by the CDN instead, through its Cache-Control header.
  */
 export const dynamic = "force-dynamic";
-
-/**
- * Shared caches (the CDN) keep the image an hour and may serve it stale for a
- * day while a fresh one is drawn, so a fallback card is replaced within the hour.
- */
-const CACHE_CONTROL = "public, s-maxage=3600, stale-while-revalidate=86400";
-
-/** WhatsApp may skip preview images heavier than about 300 KB. */
-const MAX_JPEG_BYTES = 300 * 1024;
-/** Tried in turn until the image fits; the last one is used whatever its size. */
-const JPEG_QUALITIES = [80, 74, 68, 62, 56, 50, 45, 40];
 
 /** Crawlers give up on slow images; better a branded card than none. */
 const FETCH_TIMEOUT_MS = 6000;
@@ -75,41 +67,9 @@ async function loadPhoto(yacht: YachtDetail | null): Promise<string | null> {
   }
 }
 
-/** A progressive 1200×630 JPEG at the highest quality that stays under `MAX_JPEG_BYTES`. */
-async function toJpeg(png: ArrayBuffer): Promise<Buffer> {
-  const source = sharp(Buffer.from(png))
-    .resize(size.width, size.height)
-    .flatten({ background: NAVY });
-  let jpeg = Buffer.alloc(0);
-  for (const quality of JPEG_QUALITIES) {
-    jpeg = await source.clone().jpeg({ quality, progressive: true, mozjpeg: true }).toBuffer();
-    if (jpeg.byteLength <= MAX_JPEG_BYTES) break;
-  }
-  return jpeg;
-}
-
-/** One image per yacht, with alt text naming it (generic when it cannot be read). */
-export async function generateImageMetadata({ params }: { params: { yachtId: string } }) {
-  const yacht = await findYacht(params.yachtId);
-  return [
-    {
-      id: "card",
-      size,
-      contentType,
-      alt: yacht
-        ? `${yacht.name}, a yacht for private charter with ${BRAND_NAME}`
-        : `${BRAND_NAME} yacht charters`,
-    },
-  ];
-}
-
-export default async function Image({ params }: { params: Promise<{ yachtId: string }> }) {
-  const { yachtId } = await params;
-  const yacht = await findYacht(yachtId);
-  const photo = await loadPhoto(yacht);
-
-  // The card is laid out by ImageResponse (PNG), then re-encoded as JPEG.
-  const card = new ImageResponse(
+/** The card as PNG: the photo (if any) under the yacht's name and the brand. */
+function renderCard(yacht: YachtDetail | null, photo: string | null): ImageResponse {
+  return new ImageResponse(
     <div
       style={{
         width: "100%",
@@ -153,13 +113,48 @@ export default async function Image({ params }: { params: Promise<{ yachtId: str
     </div>,
     size,
   );
-  const jpeg = await toJpeg(await card.arrayBuffer());
+}
 
-  return new Response(new Uint8Array(jpeg), {
+/** A photo that downloads but cannot be drawn (e.g. a corrupt file) falls back to the branded card. */
+async function drawCard(yacht: YachtDetail | null, photo: string | null): Promise<ArrayBuffer> {
+  if (photo) {
+    try {
+      return await renderCard(yacht, photo).arrayBuffer();
+    } catch (error) {
+      console.error(
+        "Yacht share image: the photo could not be drawn; using the branded card.",
+        error,
+      );
+    }
+  }
+  return renderCard(yacht, null).arrayBuffer();
+}
+
+/** One image per yacht, with alt text naming it (generic when it cannot be read). */
+export async function generateImageMetadata({ params }: { params: { yachtId: string } }) {
+  const yacht = await findYacht(params.yachtId);
+  return [
+    {
+      id: "card",
+      size,
+      contentType,
+      alt: yacht
+        ? `${yacht.name}, a yacht for private charter with ${BRAND_NAME}`
+        : `${BRAND_NAME} yacht charters`,
+    },
+  ];
+}
+
+export default async function Image({ params }: { params: Promise<{ yachtId: string }> }) {
+  const { yachtId } = await params;
+  const yacht = await findYacht(yachtId);
+  const image = await encodeShareImage(await drawCard(yacht, await loadPhoto(yacht)));
+
+  return new Response(image.body, {
     headers: {
-      "Content-Type": contentType,
-      "Content-Length": String(jpeg.byteLength),
-      "Cache-Control": CACHE_CONTROL,
+      "Content-Type": image.contentType,
+      "Content-Length": String(image.body.byteLength),
+      "Cache-Control": image.cacheControl,
     },
   });
 }
