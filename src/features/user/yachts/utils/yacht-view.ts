@@ -188,6 +188,17 @@ export function todayIn(timezone: string, now = new Date()): string {
   }).format(now);
 }
 
+/**
+ * Tomorrow's date (YYYY-MM-DD) in `timezone`: the calendar day after `todayIn`,
+ * whatever the browser's own time zone. Added on the date itself, never as 24
+ * hours of milliseconds, so it can't land on the wrong day.
+ */
+export function tomorrowIn(timezone: string, now = new Date()): string {
+  const day = new Date(`${todayIn(timezone, now)}T00:00:00Z`);
+  day.setUTCDate(day.getUTCDate() + 1);
+  return day.toISOString().slice(0, 10);
+}
+
 export function formatDay(date: string): string {
   return new Intl.DateTimeFormat("en-IN", {
     timeZone: "UTC",

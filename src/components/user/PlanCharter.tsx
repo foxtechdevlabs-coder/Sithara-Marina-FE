@@ -13,7 +13,7 @@ import { userRoutes } from "@/constants/routes";
 import { useAuthSession } from "@/features/user/auth/session";
 import { commonAuthErrorMessage } from "@/features/user/auth/utils/auth-error-message";
 import { formatWait } from "@/features/user/auth/utils/format-wait";
-import { todayIn } from "@/features/user/yachts/utils/yacht-view";
+import { tomorrowIn } from "@/features/user/yachts/utils/yacht-view";
 import { useApiQuery } from "@/hooks/use-api-query";
 import { cx } from "@/lib/cx";
 import { isApiError } from "@/services/http/api-error";
@@ -32,6 +32,7 @@ import {
   type EnquiryCreated,
 } from "@/services/user/enquiries.service";
 import { getYacht } from "@/services/user/yachts.service";
+import { DEPARTURE_DATE_MESSAGE, isFutureDeparture } from "@/validation/departure-date";
 import { emailSchema } from "@/validation/email";
 import { FULL_NAME_INVALID_MESSAGE, isValidFullName } from "@/validation/full-name";
 import { gmailComposeUrl } from "@/lib/gmail-compose";
@@ -794,7 +795,8 @@ export default function PlanCharter({
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState<{ enquiry: EnquiryCreated; firstName: string } | null>(null);
   const inFlight = useRef(false);
-  const [today] = useState(() => todayIn(MARINA_TIMEZONE));
+  // The departure must be a future day: tomorrow at the earliest, by the marina's calendar.
+  const [earliestDate] = useState(() => tomorrowIn(MARINA_TIMEZONE));
 
   const yacht = yachts.find((item) => item.slug === yachtSlug) ?? null;
   // The chosen yacht's own record (public GET /yachts/{slug}) is the authority on
@@ -848,7 +850,11 @@ export default function PlanCharter({
     }
 
     const startDate = text("start");
-    if (startDate && startDate < today) errors.start = "Choose today or a later date.";
+    // Checked again on sending, with today's date: the picker's limit can be typed
+    // past, and a page left open overnight still has yesterday's.
+    if (startDate && !isFutureDeparture(startDate, tomorrowIn(MARINA_TIMEZONE))) {
+      errors.start = DEPARTURE_DATE_MESSAGE;
+    }
 
     const guests = adults + children;
     if (yacht && capacity !== null && guests > capacity) {
@@ -1080,7 +1086,7 @@ export default function PlanCharter({
                   id="start"
                   name="start"
                   type="date"
-                  min={today}
+                  min={earliestDate}
                   value={start}
                   aria-invalid={Boolean(fieldErrors.start)}
                   aria-describedby={fieldErrors.start ? "start-error" : undefined}
