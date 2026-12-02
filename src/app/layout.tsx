@@ -9,6 +9,7 @@ import { NavigationLoader } from "@/components/shared/navigation-loader";
 import { getPublicEnv } from "@/config/env";
 import { siteConfig, SITE_URL } from "@/config/site";
 import { BRAND_NAME } from "@/constants/brand";
+import { DEFAULT_SHARE_IMAGE, OPEN_GRAPH_DEFAULTS, TWITTER_DEFAULTS } from "@/lib/page-metadata";
 import { generateLocalBusinessSchema, generateWebsiteSchema } from "@/lib/seo-schema";
 
 export const metadata: Metadata = {
@@ -27,31 +28,19 @@ export const metadata: Metadata = {
     address: false,
     telephone: false,
   },
-  alternates: {
-    canonical: "./",
-  },
+  // No site-wide canonical or `og:url`: every child would inherit them and point
+  // at the homepage. Public pages set both through `pageMetadata`.
   openGraph: {
-    type: "website",
-    locale: "en_IN",
-    url: SITE_URL,
-    siteName: BRAND_NAME,
+    ...OPEN_GRAPH_DEFAULTS,
     title: `${BRAND_NAME} — Luxury Yacht & Houseboat Charters in Kerala`,
     description: siteConfig.description,
-    images: [
-      {
-        url: "/images/home/hero-yacht-img.png",
-        width: 1200,
-        height: 630,
-        alt: `${BRAND_NAME} — Luxury Yacht & Houseboat Charters in Kerala`,
-      },
-    ],
+    images: [DEFAULT_SHARE_IMAGE],
   },
   twitter: {
-    card: "summary_large_image",
+    ...TWITTER_DEFAULTS,
     title: `${BRAND_NAME} — Luxury Yacht & Houseboat Charters in Kerala`,
     description: siteConfig.description,
-    images: ["/images/home/hero-yacht-img.png"],
-    creator: "@SitharaMarina",
+    images: [{ url: DEFAULT_SHARE_IMAGE.url, alt: DEFAULT_SHARE_IMAGE.alt }],
   },
   robots: {
     index: true,

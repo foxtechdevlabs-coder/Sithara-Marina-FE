@@ -8,10 +8,18 @@ import {
   parsePage,
   toListParams,
 } from "@/components/user/yacht-search";
+import { userRoutes } from "@/constants/routes";
+import { pageMetadata } from "@/lib/page-metadata";
 import { isApiError } from "@/services/http/api-error";
 import { getYachtFilters, listYachts, type YachtCard } from "@/services/user/yachts.service";
 
-export const metadata: Metadata = { title: "Our yachts" };
+/** Filtered views (`?region=…`) all share the plain catalogue as their canonical. */
+export const metadata: Metadata = pageMetadata({
+  title: "Our Yachts for Private Charter",
+  description:
+    "Browse Sithara Marina yachts for private charter from Kochi. Compare guest capacity, suites and starting prices, then check availability or send an enquiry.",
+  path: userRoutes.yachts,
+});
 
 /** The backend's largest page: the catalogue is held only when it fits in one. */
 const CATALOGUE_LIMIT = 100;
