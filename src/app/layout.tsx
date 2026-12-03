@@ -9,7 +9,7 @@ import { NavigationLoader } from "@/components/shared/navigation-loader";
 import { getPublicEnv } from "@/config/env";
 import { siteConfig, SITE_URL } from "@/config/site";
 import { BRAND_NAME } from "@/constants/brand";
-import { generateLocalBusinessSchema, generateWebsiteSchema } from "@/lib/seo-schema";
+import { DEFAULT_SHARE_IMAGE, OPEN_GRAPH_DEFAULTS, TWITTER_DEFAULTS } from "@/lib/page-metadata";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -18,7 +18,6 @@ export const metadata: Metadata = {
     template: `%s | ${BRAND_NAME}`,
   },
   description: siteConfig.description,
-  keywords: [...siteConfig.keywords],
   authors: [{ name: BRAND_NAME, url: SITE_URL }],
   creator: BRAND_NAME,
   publisher: BRAND_NAME,
@@ -27,31 +26,19 @@ export const metadata: Metadata = {
     address: false,
     telephone: false,
   },
-  alternates: {
-    canonical: "./",
-  },
+  // No site-wide canonical or `og:url`: every child would inherit them and point
+  // at the homepage. Public pages set both through `pageMetadata`.
   openGraph: {
-    type: "website",
-    locale: "en_IN",
-    url: SITE_URL,
-    siteName: BRAND_NAME,
-    title: `${BRAND_NAME} — Luxury Yacht & Houseboat Charters in Kerala`,
+    ...OPEN_GRAPH_DEFAULTS,
+    title: siteConfig.title,
     description: siteConfig.description,
-    images: [
-      {
-        url: "/images/home/hero-yacht-img.png",
-        width: 1200,
-        height: 630,
-        alt: `${BRAND_NAME} — Luxury Yacht & Houseboat Charters in Kerala`,
-      },
-    ],
+    images: [DEFAULT_SHARE_IMAGE],
   },
   twitter: {
-    card: "summary_large_image",
-    title: `${BRAND_NAME} — Luxury Yacht & Houseboat Charters in Kerala`,
+    ...TWITTER_DEFAULTS,
+    title: siteConfig.title,
     description: siteConfig.description,
-    images: ["/images/home/hero-yacht-img.png"],
-    creator: "@SitharaMarina",
+    images: [{ url: DEFAULT_SHARE_IMAGE.url, alt: DEFAULT_SHARE_IMAGE.alt }],
   },
   robots: {
     index: true,
@@ -93,9 +80,6 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   // Fails `next build` (this layout is prerendered) when required public
   // configuration is missing or invalid, instead of shipping a broken bundle.
   getPublicEnv();
-
-  const businessSchema = generateLocalBusinessSchema();
-  const websiteSchema = generateWebsiteSchema();
 
   return (
     <html lang="en" className={`${inter.variable} ${instrumentSerif.variable} ${manrope.variable}`}>

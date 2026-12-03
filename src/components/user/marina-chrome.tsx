@@ -166,9 +166,9 @@ export function MarinaFooter() {
         </div>
 
         <div className="mt-[72px] flex flex-wrap items-center justify-center gap-x-[35px] gap-y-3 text-[16px] leading-[24px] text-white/85 sm:text-[18px] lg:mt-[126px]">
-          <span>Kerala&nbsp;&nbsp;·&nbsp;&nbsp;India</span>
-          <a href="tel:+919724553452" className="hover:text-white">
-            +919724553452
+          <span>Karuvelipady, Thoppumpady, Kochi, Kerala 682005</span>
+          <a href="tel:+918971984564" className="hover:text-white">
+            +918971984564
           </a>
           {/* Gmail in the browser: a mailto: link opens nothing on a computer
               without an email app set up (common on Windows). */}
@@ -183,10 +183,15 @@ export function MarinaFooter() {
           </a>
         </div>
         <div className="mt-[46px] flex justify-center gap-[35px] text-[14px] leading-[20px] text-white/80">
-          {/* Plain text until the social and press URLs are provided. */}
-          {["Instagram", "Youtube", "Press"].map((label) => (
-            <span key={label}>{label}</span>
-          ))}
+          <a
+            href="https://www.instagram.com/sitharamarina"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Sithara Marina on Instagram (opens in a new tab)"
+            className="hover:text-white"
+          >
+            Instagram
+          </a>
         </div>
 
         <div className="mt-[60px] flex flex-col gap-3 border-t border-white/10 pt-[31px] pb-[30px] text-[13px] leading-[18px] text-white/75 sm:flex-row sm:justify-between">

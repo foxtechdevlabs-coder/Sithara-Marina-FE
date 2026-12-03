@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 import { JsonLd } from "@/components/seo/JsonLd";
-import { siteConfig } from "@/config/site";
+import { userRoutes } from "@/constants/routes";
 import { AboutSection } from "@/features/user/home/components/about-section";
 import { AstraWaySection } from "@/features/user/home/components/astra-way-section";
 import { BrandTextSection } from "@/features/user/home/components/brand-text-section";
@@ -15,7 +15,8 @@ import { JournalSection } from "@/features/user/home/components/journal-section"
 import { JourneyCtaSection } from "@/features/user/home/components/journey-cta-section";
 import { KeralaLineArt } from "@/features/user/home/components/kerala-line-art";
 import { toShowcaseSlides, type ShowcaseSlide } from "@/features/user/home/utils/spin-showcase";
-import { generateFaqSchema } from "@/lib/seo-schema";
+import { pageMetadata } from "@/lib/page-metadata";
+import { generateFaqSchema, generateLocalBusinessSchema } from "@/lib/seo-schema";
 import {
   CONTENT_REVALIDATE_SECONDS,
   getHomeContent,
@@ -61,32 +62,20 @@ async function loadShowcase(): Promise<ShowcaseSlide[]> {
   }
 }
 
-export const metadata: Metadata = {
-  title: "Luxury Yacht & Houseboat Charters in Kerala",
-  description: siteConfig.description,
-  alternates: {
-    canonical: "/",
-  },
-  openGraph: {
-    title: "Luxury Yacht & Houseboat Charters in Kerala | Sithara Marina",
-    description: siteConfig.description,
-    url: "/",
-    images: [
-      {
-        url: "/images/home/hero-yacht-img.png",
-        width: 1200,
-        height: 630,
-        alt: "Sithara Marina luxury yacht cruising Kerala backwaters",
-      },
-    ],
-  },
-};
+/** Primary keyword: "yacht charter booking"; built on the client's approved description. */
+export const metadata: Metadata = pageMetadata({
+  title: "Yacht Charter Booking in Kochi, Kerala",
+  description:
+    "Yacht charter booking in Kochi with Sithara Marina. Explore yachts, check availability, plan a custom charter and book your private yacht securely online.",
+  path: userRoutes.home,
+});
 
 export default async function HomePage() {
   const [faqs, showcase] = await Promise.all([loadFaqs(), loadShowcase()]);
 
   return (
     <>
+      <JsonLd data={generateLocalBusinessSchema()} id="business-schema" />
       {faqs.length > 0 && <JsonLd data={generateFaqSchema(faqs)} id="home-faq-schema" />}
       {/* Footer links like "/#journal-heading" land on their section below the header. */}
       <HomeSectionScroll />

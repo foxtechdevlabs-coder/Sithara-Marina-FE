@@ -10,9 +10,16 @@ import { SITE_URL } from "@/config/site";
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: [
+      // Kept for unnamed crawlers: `/*?*` spares crawl budget on the endless
+      // filter, sort and page combinations (/yachts?…, /search?…) and
+      // preselect links (/plan-your-charter?yacht=…), whose canonicals already
+      // point at the clean URL.
       {
         userAgent: "*",
-        allow: "/",
+        // Link-preview crawlers (X, LinkedIn, …) fall under this group. Yacht
+        // share images are served at /yachts/{slug}/opengraph-image-…?<hash>;
+        // this longer rule outranks `/*?*` for those images only.
+        allow: ["/", "/yachts/*/opengraph-image"],
         disallow: [
           "/admin",
           "/admin/*",

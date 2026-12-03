@@ -8,10 +8,21 @@ import {
   parsePage,
   toListParams,
 } from "@/components/user/yacht-search";
+import { userRoutes } from "@/constants/routes";
+import { pageMetadata } from "@/lib/page-metadata";
 import { isApiError } from "@/services/http/api-error";
 import { getYachtFilters, listYachts, type YachtCard } from "@/services/user/yachts.service";
 
-export const metadata: Metadata = { title: "Our yachts" };
+/**
+ * Filtered views (`?region=…`) all share the plain catalogue as their canonical.
+ * Primary keyword: "luxury yacht rentals".
+ */
+export const metadata: Metadata = pageMetadata({
+  title: "Luxury Yacht Rentals in Kochi, Kerala",
+  description:
+    "Browse luxury yacht rentals in Kochi with Sithara Marina. Compare guest capacity, suites and starting prices, check yacht availability and reserve online.",
+  path: userRoutes.yachts,
+});
 
 /** The backend's largest page: the catalogue is held only when it fits in one. */
 const CATALOGUE_LIMIT = 100;

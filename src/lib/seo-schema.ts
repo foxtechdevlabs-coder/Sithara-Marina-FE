@@ -23,59 +23,24 @@ export interface YachtSchemaData {
 }
 
 /**
- * Organization and LocalBusiness schema for Sithara Marina.
+ * The business (LocalBusiness, a kind of Organization) with only the
+ * client-approved details: no ratings, prices, opening hours or coordinates.
  */
 export function generateLocalBusinessSchema() {
   return {
     "@context": "https://schema.org",
-    "@type": ["LocalBusiness", "TravelAgency", "TouristAttraction"],
-    "@id": `${siteConfig.url}/#business`,
+    "@type": "LocalBusiness",
     name: siteConfig.name,
-    alternateName: "Sithara Marina Yacht Charters",
-    description: siteConfig.description,
     url: siteConfig.url,
-    telephone: siteConfig.telephone,
-    email: siteConfig.email,
     logo: siteConfig.logo,
-    image: siteConfig.ogImage,
-    priceRange: siteConfig.priceRange,
-    currenciesAccepted: siteConfig.currenciesAccepted,
-    paymentAccepted: siteConfig.paymentAccepted,
+    description: siteConfig.description,
     address: {
       "@type": "PostalAddress",
-      streetAddress: siteConfig.address.streetAddress,
-      addressLocality: siteConfig.address.addressLocality,
-      addressRegion: siteConfig.address.addressRegion,
-      postalCode: siteConfig.address.postalCode,
-      addressCountry: siteConfig.address.addressCountry,
+      ...siteConfig.address,
     },
-    geo: {
-      "@type": "GeoCoordinates",
-      latitude: siteConfig.geo.latitude,
-      longitude: siteConfig.geo.longitude,
-    },
-    areaServed: siteConfig.areaServed.map((area) => ({
-      "@type": "AdministrativeArea",
-      name: area,
-    })),
-    sameAs: siteConfig.sameAs,
-  };
-}
-
-/**
- * Website schema for site identification and search potential.
- */
-export function generateWebsiteSchema() {
-  return {
-    "@context": "https://schema.org",
-    "@type": "WebSite",
-    "@id": `${siteConfig.url}/#website`,
-    url: siteConfig.url,
-    name: siteConfig.name,
-    description: siteConfig.description,
-    publisher: {
-      "@id": `${siteConfig.url}/#business`,
-    },
+    telephone: siteConfig.telephone,
+    email: siteConfig.email,
+    sameAs: [...siteConfig.sameAs],
   };
 }
 

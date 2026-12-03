@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 
+import { userRoutes } from "@/constants/routes";
 import { ContentPage } from "@/features/user/content/components/content-page";
+import { pageMetadata } from "@/lib/page-metadata";
 import { isApiError } from "@/services/http/api-error";
 import { getContentPage, getHomeContent } from "@/services/user/content.service";
 
@@ -35,11 +37,11 @@ export async function generateStaticParams(): Promise<{ slug: string }[]> {
 export async function generateMetadata({ params }: PageProps<"/pages/[slug]">): Promise<Metadata> {
   const { slug } = await params;
   const page = await loadPage(slug);
-  return {
+  return pageMetadata({
     title: page.title,
-    ...(page.summary ? { description: page.summary } : {}),
-    alternates: { canonical: `/pages/${encodeURIComponent(page.slug)}` },
-  };
+    description: page.summary ?? undefined,
+    path: userRoutes.contentPage(page.slug),
+  });
 }
 
 export default async function ContentPageRoute({ params }: PageProps<"/pages/[slug]">) {

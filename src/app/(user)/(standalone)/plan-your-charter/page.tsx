@@ -1,37 +1,24 @@
 import type { Metadata } from "next";
 
 import PlanCharter, { type PlanCharterYacht } from "@/components/user/PlanCharter";
+import { userRoutes } from "@/constants/routes";
+import { pageMetadata } from "@/lib/page-metadata";
 import { getYacht, listYachts, type YachtCard, type YachtDetail } from "@/services/user/yachts.service";
 
-export const metadata: Metadata = {
-  title: "Plan Your Charter — Bespoke Yacht Journeys",
+/** Primary keyword: "custom yacht charter packages" (the form asks for the occasion and promises a tailored proposal). */
+export const metadata: Metadata = pageMetadata({
+  title: "Custom Yacht Charter Packages in Kochi",
   description:
-    "Design your custom private yacht itinerary with Sithara Marina. Tell our concierge your preferred dates, guest count, and dream destinations in Kerala or Lakshadweep.",
-  alternates: {
-    canonical: "/plan-your-charter",
+    "Plan a custom yacht charter package in Kochi for your special occasion. Share your dates, guests and plans, and our concierge will send a tailored proposal.",
+  path: userRoutes.planCharter,
+  // Declared at the file's real size; a 1200×630 replacement is still to be supplied.
+  image: {
+    url: "/images/yachts/astra-one-arabian-sea.png",
+    width: 553,
+    height: 300,
+    alt: "Plan your private yacht charter with Sithara Marina",
   },
-  openGraph: {
-    title: "Plan Your Charter — Bespoke Yacht Journeys | Sithara Marina",
-    description:
-      "Design your custom private yacht itinerary with Sithara Marina. Tell our concierge your preferred dates, guest count, and dream destinations in Kerala or Lakshadweep.",
-    url: "/plan-your-charter",
-    images: [
-      {
-        url: "/images/yachts/astra-one-arabian-sea.png",
-        width: 1200,
-        height: 630,
-        alt: "Plan your private yacht charter with Sithara Marina",
-      },
-    ],
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "Plan Your Charter — Bespoke Yacht Journeys | Sithara Marina",
-    description:
-      "Design your custom private yacht itinerary with Sithara Marina. Tell our concierge your preferred dates, guest count, and dream destinations in Kerala or Lakshadweep.",
-    images: ["/images/yachts/astra-one-arabian-sea.png"],
-  },
-};
+});
 
 const toChoice = (yacht: YachtCard | YachtDetail, imageUrl: string | null): PlanCharterYacht => ({
   id: yacht.id,

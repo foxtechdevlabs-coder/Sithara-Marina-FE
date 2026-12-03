@@ -35,7 +35,7 @@ import {
 } from "./account-ui";
 import { QueryFallback } from "./query-fallback";
 
-const CONCIERGE_PHONE = { label: "+91 97245 53452", href: "tel:+919724553452" };
+const CONCIERGE_PHONE = { label: "+91 89719 84564", href: "tel:+918971984564" };
 const CONCIERGE_EMAIL = "sitharamarina@gmail.com";
 
 const FAQS: readonly { question: string; answer: string }[] = [
