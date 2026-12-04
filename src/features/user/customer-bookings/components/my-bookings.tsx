@@ -19,12 +19,16 @@ import { CANCELLATION_STATUS_LABELS } from "@/features/user/cancellations/utils/
 import { userRoutes } from "@/constants/routes";
 import { useApiQuery } from "@/hooks/use-api-query";
 import { listMyCancellationRequests } from "@/services/user/cancellations.service";
-import { getMyBooking, listMyBookings } from "@/services/user/customer-bookings.service";
+import {
+  getMyBooking,
+  listAllMyBookings,
+  listMyBookings,
+} from "@/services/user/customer-bookings.service";
 import { listMyEnquiries } from "@/services/user/enquiries.service";
 import { fetchMyProfile } from "@/features/user/account/my-profile";
 
-import { isCancelled } from "../utils/booking-view";
-import { BOOKINGS_PER_PAGE, pageCount } from "../utils/paging";
+import { splitPastBookings } from "../utils/booking-view";
+import { BOOKINGS_PER_PAGE, pageCount, pageSlice } from "../utils/paging";
 
 import { BookingCard } from "./booking-card";
 import { BookingsPagination } from "./bookings-pagination";
@@ -45,15 +49,35 @@ async function loadUpcomingExtras(signal: AbortSignal) {
 const loadBookingsPage = (timeframe: "upcoming" | "past", page: number, signal: AbortSignal) =>
   listMyBookings(timeframe, signal, { page, limit: BOOKINGS_PER_PAGE });
 
-/** Past, one page: its bookings, and the detail (refund records) of each cancelled one. */
-async function loadPast(page: number, signal: AbortSignal) {
-  const { items, total } = await loadBookingsPage("past", page, signal);
-  const cancelled = await Promise.all(
-    items
-      .filter((booking) => isCancelled(booking.status))
-      .map((booking) => getMyBooking(booking.reference, signal)),
+/**
+ * Upcoming, one page: its bookings, and which of them the backend would accept a
+ * cancellation request for now (`can_request_cancellation` on GET /me/bookings/{ref}).
+ * A booking that can't be read (e.g. an unpaid hold that just ended) is not offered.
+ */
+async function loadUpcomingPage(page: number, signal: AbortSignal) {
+  const result = await loadBookingsPage("upcoming", page, signal);
+  const eligible = await Promise.all(
+    result.items.map((booking) =>
+      getMyBooking(booking.reference, signal).then(
+        (detail) => detail.can_request_cancellation,
+        () => false,
+      ),
+    ),
   );
-  return { completed: items.filter((booking) => !isCancelled(booking.status)), cancelled, total };
+  const cancellable = new Set(
+    result.items.filter((_, index) => eligible[index]).map((booking) => booking.id),
+  );
+  return { ...result, cancellable };
+}
+
+/**
+ * Every past booking, split into journeys and cancelled ones. GET /me/bookings
+ * has no status filter (only `timeframe`), and `past` mixes completed, no-show,
+ * cancelled and refunded bookings, so the whole list is read and each tab pages
+ * its own side. Both tabs share this one read.
+ */
+async function loadPastBookings(signal: AbortSignal) {
+  return splitPastBookings(await listAllMyBookings("past", signal));
 }
 
 /** The page shown, and a way to change it that brings the list back into view. */
@@ -87,7 +111,10 @@ function useEmptyPageFallback(
 /* Each view's heading and tabs, as in its Figma frame. */
 
 const UPCOMING_TABS: BookingsTabsProps = { current: "upcoming" };
-const PAST_TABS: BookingsTabsProps = { current: "past", tabs: ["past", "upcoming"] };
+// The same four tabs, in the same order, on every view: opening one never hides
+// or moves the others.
+const PAST_TABS: BookingsTabsProps = { current: "past" };
+const CANCELLED_TABS: BookingsTabsProps = { current: "cancelled" };
 
 const HEADINGS = {
   /** C17 */
@@ -108,27 +135,29 @@ const HEADINGS = {
     headingSerif: "remembering.",
     subtitle: "Your previous time on the water, together in one place.",
   },
-  /** C50 */
-  pastWithCancelled: {
-    heading: "Your journeys,",
-    headingSerif: "all together.",
-    subtitle: "Completed and cancelled charters, with their payment records kept separately.",
+  /** Cancelled charters, as in C50, on their own. */
+  cancelled: {
+    heading: "Cancelled",
+    headingSerif: "journeys.",
+    subtitle: "Charters you cancelled, with their refunds and payment records kept separately.",
   },
 } satisfies Record<string, AccountHeadingProps | ((name?: string) => AccountHeadingProps)>;
 
 /**
- * "My bookings": upcoming charters (Figma C17, empty C37) or past journeys
- * (C18; C50 once a booking was cancelled). Heading and tabs depend on the data.
+ * "My bookings": upcoming charters (Figma C17, empty C37), past journeys (C18:
+ * completed or no-show) or cancelled journeys (C50's cards), each its own tab.
  */
-export function MyBookings({ tab }: { tab: "upcoming" | "past" }) {
-  return tab === "upcoming" ? <UpcomingBookings /> : <PastBookings />;
+export function MyBookings({ tab }: { tab: "upcoming" | "past" | "cancelled" }) {
+  if (tab === "past") return <PastBookings />;
+  if (tab === "cancelled") return <CancelledBookings />;
+  return <UpcomingBookings />;
 }
 
 function UpcomingBookings() {
   const extras = useApiQuery(loadUpcomingExtras, "my-bookings:upcoming:extras");
   const { page, setPage, goTo, topRef } = useBookingsPage();
   const list = useApiQuery(
-    (signal) => loadBookingsPage("upcoming", page, signal),
+    (signal) => loadUpcomingPage(page, signal),
     `my-bookings:upcoming:${page}`,
   );
   useEmptyPageFallback(
@@ -151,7 +180,7 @@ function UpcomingBookings() {
   }
 
   const { profile, enquiries, pendingRequests } = extras.data;
-  const { items: bookings, total } = list.data;
+  const { items: bookings, total, cancellable } = list.data;
   const proposal = enquiries.find((enquiry) => enquiry.status === "proposal_sent");
   const firstName = profile.fullName.trim().split(/\s+/)[0];
 
@@ -190,6 +219,7 @@ function UpcomingBookings() {
                 booking={booking}
                 isFirst={page === 1 && index === 0}
                 actionLabel="View your charter"
+                canCancel={cancellable.has(booking.id)}
                 status={
                   pendingRequests.some((request) => request.booking_reference === booking.reference)
                     ? CANCELLATION_STATUS_LABELS.pending
@@ -225,21 +255,26 @@ function UpcomingBookings() {
   );
 }
 
+/**
+ * Past Journey: charters that took place (completed, or a no-show), never a
+ * cancelled one. Paged here, from the whole past list (see `loadPastBookings`).
+ */
 function PastBookings() {
   const { page, setPage, goTo, topRef } = useBookingsPage();
-  const query = useApiQuery((signal) => loadPast(page, signal), `my-bookings:past:${page}`);
+  const query = useApiQuery(loadPastBookings, "my-bookings:past:all");
+  const journeys = query.data?.journeys;
   useEmptyPageFallback(
-    query.data
+    journeys
       ? {
-          itemCount: query.data.completed.length + query.data.cancelled.length,
-          total: query.data.total,
+          itemCount: pageSlice(journeys, page, BOOKINGS_PER_PAGE).length,
+          total: journeys.length,
         }
       : null,
     page,
     setPage,
   );
 
-  if (!query.data) {
+  if (!journeys) {
     return (
       <>
         <AccountHeading {...HEADINGS.past} />
@@ -249,52 +284,7 @@ function PastBookings() {
     );
   }
 
-  const { completed, cancelled, total } = query.data;
-  const pagination = (
-    <BookingsPagination
-      page={page}
-      perPage={BOOKINGS_PER_PAGE}
-      total={total}
-      onPage={goTo}
-      disabled={query.loading}
-    />
-  );
-
-  // C50: cancelled charters first; earlier charters stay one link away.
-  if (cancelled.length > 0) {
-    return (
-      <>
-        <AccountHeading {...HEADINGS.pastWithCancelled} />
-        <BookingsTabs {...PAST_TABS} labels={{ past: "Past & cancelled" }} activeTone="dark" />
-        <div ref={topRef} className="mt-6 scroll-mt-24 space-y-5 lg:mt-8">
-          {cancelled.map((booking) => (
-            <CancelledJourneyCard key={booking.id} booking={booking} />
-          ))}
-        </div>
-        <div className="mt-6 flex flex-col items-start gap-6 lg:mt-8">
-          {completed.map((booking) => (
-            <Link
-              key={booking.id}
-              href={userRoutes.accountBooking(booking.reference)}
-              className={secondaryButtonClass}
-            >
-              View previous {booking.yacht.name} charter
-            </Link>
-          ))}
-        </div>
-        {pagination}
-        <div className="mt-6 flex flex-col items-start gap-6 lg:mt-8">
-          <Link
-            href={userRoutes.planCharter}
-            className={primaryButtonClass}
-            style={primaryButtonStyle}
-          >
-            Plan a new journey
-          </Link>
-        </div>
-      </>
-    );
-  }
+  const shown = pageSlice(journeys, page, BOOKINGS_PER_PAGE);
 
   // C18
   return (
@@ -302,18 +292,85 @@ function PastBookings() {
       <AccountHeading {...HEADINGS.past} />
       <BookingsTabs {...PAST_TABS} />
       <div ref={topRef} className="mt-6 scroll-mt-24 space-y-5 lg:mt-8">
-        {completed.map((booking) => (
+        {shown.map((booking) => (
           <PastJourneyCard key={booking.id} booking={booking} />
         ))}
-        {pagination}
+        <BookingsPagination
+          page={page}
+          perPage={BOOKINGS_PER_PAGE}
+          total={journeys.length}
+          onPage={goTo}
+        />
         <Card
-          title={completed.length ? "Your next chapter begins here." : "Your first chapter awaits."}
+          title={journeys.length ? "Your next chapter begins here." : "Your first chapter awaits."}
         >
           <MetaLines lines={["When you are ready, we will help you find a new horizon."]} />
         </Card>
         <Link href={userRoutes.yachts} className={primaryButtonClass} style={primaryButtonStyle}>
           Explore the yachts
           <ArrowRight aria-hidden="true" strokeWidth={1.5} className="size-3.5" />
+        </Link>
+      </div>
+    </>
+  );
+}
+
+/**
+ * Cancelled Journey (Figma C50's cards): cancelled bookings only, each with its
+ * refund. The refund records come from each booking's detail, read for the page shown.
+ */
+function CancelledBookings() {
+  const { page, setPage, goTo, topRef } = useBookingsPage();
+  const list = useApiQuery(loadPastBookings, "my-bookings:past:all");
+  const cancelled = list.data?.cancelled;
+  const shown = cancelled ? pageSlice(cancelled, page, BOOKINGS_PER_PAGE) : [];
+  const references = shown.map((booking) => booking.reference);
+  const details = useApiQuery(
+    (signal) => Promise.all(references.map((reference) => getMyBooking(reference, signal))),
+    `my-bookings:cancelled:${references.join(",")}`,
+  );
+  useEmptyPageFallback(
+    cancelled ? { itemCount: shown.length, total: cancelled.length } : null,
+    page,
+    setPage,
+  );
+
+  const failed = !list.data ? list : details;
+  // Until the details of the bookings shown have arrived (not those of an empty first pass).
+  const ready = details.data !== undefined && details.data.length === shown.length;
+  if (!cancelled || !details.data || !ready) {
+    return (
+      <>
+        <AccountHeading {...HEADINGS.cancelled} />
+        <BookingsTabs {...CANCELLED_TABS} />
+        <QueryFallback query={failed} loadingLabel="Loading your cancelled journeys" />
+      </>
+    );
+  }
+
+  return (
+    <>
+      <AccountHeading {...HEADINGS.cancelled} />
+      <BookingsTabs {...CANCELLED_TABS} />
+      <div ref={topRef} className="mt-6 scroll-mt-24 space-y-5 lg:mt-8">
+        {cancelled.length === 0 ? (
+          <Card title="You have no cancelled journeys.">
+            <MetaLines lines={["Any charter you cancel appears here, with its refund."]} />
+          </Card>
+        ) : (
+          details.data.map((booking) => (
+            <CancelledJourneyCard key={booking.id} booking={booking} />
+          ))
+        )}
+        <BookingsPagination
+          page={page}
+          perPage={BOOKINGS_PER_PAGE}
+          total={cancelled.length}
+          onPage={goTo}
+          disabled={details.loading}
+        />
+        <Link href={userRoutes.planCharter} className={primaryButtonClass} style={primaryButtonStyle}>
+          Plan a new journey
         </Link>
       </div>
     </>

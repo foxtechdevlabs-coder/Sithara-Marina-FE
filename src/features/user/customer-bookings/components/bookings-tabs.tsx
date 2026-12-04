@@ -10,11 +10,12 @@ import {
 import { userRoutes } from "@/constants/routes";
 import { cx } from "@/lib/cx";
 
-export type BookingsTab = "upcoming" | "past" | "enquiries";
+export type BookingsTab = "upcoming" | "past" | "cancelled" | "enquiries";
 
 const TABS: Record<BookingsTab, { label: string; href: Route }> = {
   upcoming: { label: "Upcoming", href: userRoutes.accountBookings },
-  past: { label: "Past journeys", href: userRoutes.accountPastBookings },
+  past: { label: "Past Journey", href: userRoutes.accountPastBookings },
+  cancelled: { label: "Cancelled Journey", href: userRoutes.accountCancelledBookings },
   enquiries: { label: "Enquiries", href: userRoutes.accountEnquiries },
 };
 
@@ -31,7 +32,7 @@ export interface BookingsTabsProps {
 /** Upcoming / Past journeys / Enquiries: links, so each view has its own URL. */
 export function BookingsTabs({
   current,
-  tabs = ["upcoming", "past", "enquiries"],
+  tabs = ["upcoming", "past", "cancelled", "enquiries"],
   labels,
   activeTone = "gradient",
 }: BookingsTabsProps) {

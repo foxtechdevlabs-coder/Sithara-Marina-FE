@@ -127,7 +127,8 @@ export function RefundStatus({ bookingRef }: { bookingRef: string }) {
 
       <div className={`${buttonRowClass} mt-6`}>
         <Link
-          href={userRoutes.accountPastBookings}
+          // A refunded booking was cancelled: it is listed under Cancelled Journey.
+          href={userRoutes.accountCancelledBookings}
           className={primaryButtonClass}
           style={primaryButtonStyle}
         >

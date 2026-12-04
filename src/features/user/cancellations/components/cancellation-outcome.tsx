@@ -136,7 +136,8 @@ export function CancellationOutcome({ bookingRef }: { bookingRef: string }) {
           </button>
         ) : null}
         <Link
-          href={isApproved ? userRoutes.accountPastBookings : userRoutes.accountBookings}
+          // An approved cancellation now lives under Cancelled Journey.
+          href={isApproved ? userRoutes.accountCancelledBookings : userRoutes.accountBookings}
           className={secondaryButtonClass}
         >
           Back to my journeys

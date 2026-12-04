@@ -44,6 +44,7 @@ export const userRoutes = {
   accountMenu: "/account/menu",
   accountBookings: "/account/bookings",
   accountPastBookings: "/account/bookings?tab=past" as Route,
+  accountCancelledBookings: "/account/bookings?tab=cancelled" as Route,
   accountBooking: (bookingId: string) => `/account/bookings/${id(bookingId)}` as Route,
   accountBookingInvoice: (bookingId: string) =>
     `/account/bookings/${id(bookingId)}/invoice` as Route,

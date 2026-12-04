@@ -70,6 +70,19 @@ export const shortStatus = (status: BookingStatus) =>
 export const isCancelled = (status: BookingStatus) =>
   status === "cancelled" || status === "refunded";
 
+/**
+ * GET /me/bookings?timeframe=past mixes every past booking: completed, no-show,
+ * cancelled and refunded. Past Journey and Cancelled Journey each show one side.
+ */
+export function splitPastBookings<T extends { status: BookingStatus }>(items: readonly T[]) {
+  return {
+    /** Charters that took place (completed, or a no-show): never a cancelled one. */
+    journeys: items.filter((booking) => !isCancelled(booking.status)),
+    /** Cancelled, refunded or not. */
+    cancelled: items.filter((booking) => isCancelled(booking.status)),
+  };
+}
+
 /** Still ahead: active, and the charter has not ended yet. */
 export const isUpcomingBooking = (booking: BookingDetail, now = Date.now()) =>
   (booking.status === "confirmed" || booking.status === "pending_payment") &&

@@ -193,6 +193,43 @@ describe("cancellations", () => {
     expect(url.searchParams.get("limit")).toBe("100");
   });
 
+  it("reads every page of past bookings, for the Past and Cancelled Journey tabs", async () => {
+    const { listAllMyBookings } = await import("@/services/user/customer-bookings.service");
+    const booking = (n: number) => ({
+      id: `b-${n}`,
+      reference: `SM-2026-${String(n).padStart(4, "0")}`,
+      status: n % 2 ? "cancelled" : "completed",
+      hold_expires_at: null,
+      yacht: { id: "y-1", slug: "azure-52", name: "Azure 52" },
+      date: "2026-10-16",
+      start_time: "09:00",
+      end_time: "13:00",
+      time_zone: "Asia/Kolkata",
+      guest_count: 4,
+      currency: "INR",
+      total_amount: 118000,
+    });
+    const urls: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      urls.push(url);
+      const page = Number(new URL(url).searchParams.get("page"));
+      const items =
+        page === 1
+          ? Array.from({ length: 100 }, (_, i) => booking(i + 1))
+          : page === 2
+            ? [booking(101), booking(102)]
+            : [];
+      return new Response(JSON.stringify({ items, total: 102, page, limit: 100 }));
+    });
+
+    const all = await listAllMyBookings("past");
+
+    expect(all).toHaveLength(102);
+    expect(urls).toHaveLength(2); // stops once the total is reached
+    expect(new URL(urls[1] ?? "").searchParams.get("timeframe")).toBe("past");
+    expect(new URL(urls[1] ?? "").searchParams.get("page")).toBe("2");
+  });
+
   it("sends no status for All", async () => {
     const { getCancellationRequests } = await cancellations();
     const calls = stub({ items: [], total: 0, page: 1, limit: 10 });

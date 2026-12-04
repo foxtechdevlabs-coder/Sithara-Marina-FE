@@ -8,7 +8,13 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 
-import { accountMenuNav, accountNav, bookingNav, primaryNav } from "@/config/user-navigation";
+import {
+  accountMenuNav,
+  accountNav,
+  bookingNav,
+  primaryNav,
+  showsSiteMenu,
+} from "@/config/user-navigation";
 import { userRoutes } from "@/constants/routes";
 import { signOut, useAuthSession } from "@/features/user/auth/session";
 import { NotificationBell } from "@/features/user/notifications/components/notification-bell";
@@ -61,6 +67,8 @@ export function SiteHeader() {
   const userName = fullName ? titleCase(fullName) : undefined;
   const pathname = usePathname();
   const isHome = pathname === userRoutes.home;
+  // No Menu toggle on the account pages: they have their own navigation.
+  const showMenu = showsSiteMenu(pathname);
   const scrolled = useSyncExternalStore(subscribeToScroll, isScrolled, () => false);
   const isOverlay = isHome && !scrolled;
   // One inbox for both bell placements; emptied on sign-out.
@@ -125,6 +133,7 @@ export function SiteHeader() {
           )}
         >
           <div className="flex items-center">
+            {showMenu ? (
             <button
               ref={menuButtonRef}
               type="button"
@@ -147,9 +156,10 @@ export function SiteHeader() {
               )}
               <span aria-hidden="true">{isMenuOpen ? "Close" : "Menu"}</span>
             </button>
+            ) : null}
             {/* Phones only: beside "Book yachts" the bell would run into the logo. */}
             {session ? (
-              <div className="ml-1 sm:hidden">
+              <div className={cx("sm:hidden", showMenu && "ml-1")}>
                 <NotificationBell
                   inbox={notifications}
                   onOpen={closeMenu}
@@ -249,7 +259,7 @@ export function SiteHeader() {
         <nav
           id={menuId}
           aria-label="Main"
-          hidden={!isMenuOpen}
+          hidden={!isMenuOpen || !showMenu}
           // Compact dropdown just below the header, aligned with the Menu button's left edge. The
           // header is fixed, so on short screens the menu scrolls itself rather than with the page.
           className="bg-brand-950 motion-safe:animate-menu-in absolute top-full left-4 max-h-[calc(100dvh-var(--site-header-h)-1rem)] w-[min(17rem,calc(100vw-2rem))] overflow-y-auto overscroll-contain px-6 py-3 text-white shadow-2xl sm:left-7 lg:left-10"

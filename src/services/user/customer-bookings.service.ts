@@ -59,6 +59,27 @@ export async function listMyBookings(
   return { items: page.items, total: page.total, page: page.page, limit: page.limit };
 }
 
+/** At most this many pages of 100 are read by `listAllMyBookings`. */
+const MAX_PAGES = 20;
+
+/**
+ * Every booking of a timeframe, page after page of 100, in the backend's order.
+ * GET /me/bookings has no status filter, so a view of some statuses only (e.g.
+ * past without the cancelled ones) is filtered from this whole list.
+ */
+export async function listAllMyBookings(
+  timeframe: BookingTimeframe,
+  signal?: AbortSignal,
+): Promise<BookingSummary[]> {
+  const items: BookingSummary[] = [];
+  for (let page = 1; page <= MAX_PAGES; page += 1) {
+    const result = await listMyBookings(timeframe, signal, { page, limit: PAGE_LIMIT });
+    items.push(...result.items);
+    if (result.items.length === 0 || items.length >= result.total) break;
+  }
+  return items;
+}
+
 const cancellationRequestStatusSchema = z.enum(["pending", "approved", "rejected"]);
 
 /** GET /me/bookings/{ref}. */

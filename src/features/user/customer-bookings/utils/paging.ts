@@ -5,6 +5,10 @@ export const BOOKINGS_PER_PAGE = 5;
 export const pageCount = (total: number, perPage: number) =>
   Math.max(1, Math.ceil(total / perPage));
 
+/** The items on `page` (from 1) of a list paged in the browser. */
+export const pageSlice = <T>(items: readonly T[], page: number, perPage: number): T[] =>
+  items.slice((page - 1) * perPage, page * perPage);
+
 /**
  * The page numbers to show: the first, the last, and the pages around the
  * current one, with "gap" where some are skipped. 1 … 4 5 6 … 12

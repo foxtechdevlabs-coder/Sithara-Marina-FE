@@ -42,6 +42,7 @@ import { useYachtInfo, type YachtInfo } from "../hooks/use-yacht-info";
 import {
   charterDayText,
   CUSTOMER_STATUS_LABELS,
+  isCancelled,
   isUpcomingBooking,
   lastPaymentAttemptNote,
   payableBookingId,
@@ -399,9 +400,15 @@ function PastBooking({ booking, yacht }: BodyProps) {
               View cancellation and refund
             </Link>
           ) : null}
-          <Link href={userRoutes.accountPastBookings} className={secondaryButtonClass}>
-            Back to past journeys
-          </Link>
+          {isCancelled(booking.status) ? (
+            <Link href={userRoutes.accountCancelledBookings} className={secondaryButtonClass}>
+              Back to cancelled journeys
+            </Link>
+          ) : (
+            <Link href={userRoutes.accountPastBookings} className={secondaryButtonClass}>
+              Back to past journeys
+            </Link>
+          )}
         </div>
         <Link href={userRoutes.yachts} className={`${textButtonClass} mt-4`}>
           Plan another charter

@@ -21,6 +21,13 @@ export const accountMenuNav: readonly NavItem[] = [
   { label: "Cancellation Request", href: userRoutes.accountCancellations },
 ];
 
+/**
+ * Whether the header shows its Menu toggle. Not on the account pages, which have
+ * their own navigation (sidebar, "My account" bar) with Sign out.
+ */
+export const showsSiteMenu = (pathname: string) =>
+  !(pathname === userRoutes.account || pathname.startsWith(`${userRoutes.account}/`));
+
 /** Booking call to action in the top-right corner of the header. */
 export const bookingNav: NavItem = { label: "Book yachts", href: userRoutes.yachts };
 

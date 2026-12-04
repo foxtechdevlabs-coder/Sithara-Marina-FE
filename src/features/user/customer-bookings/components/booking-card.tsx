@@ -13,6 +13,7 @@ import {
   primaryButtonStyle,
   secondaryButtonClass,
   StatusChip,
+  textButtonClass,
 } from "@/features/user/account/components/account-ui";
 import {
   formatLongDate,
@@ -32,6 +33,7 @@ export function BookingCard({
   actionLabel,
   isFirst = false,
   status,
+  canCancel = false,
 }: {
   booking: BookingSummary;
   actionLabel: string;
@@ -39,6 +41,8 @@ export function BookingCard({
   isFirst?: boolean;
   /** Replaces the booking status, e.g. "Cancellation under review" (pearl). */
   status?: string;
+  /** The backend would accept a cancellation request now (`can_request_cancellation`). */
+  canCancel?: boolean;
 }) {
   const yacht = useYachtInfo(booking.yacht.slug);
   // Read once: the backend's deadline still decides when Pay now is pressed.
@@ -97,6 +101,16 @@ export function BookingCard({
           <ArrowRight aria-hidden="true" strokeWidth={1.5} className="size-3.5" />
         </Link>
       )}
+      {canCancel ? (
+        // Its own action: the existing cancellation flow, which shows what would be
+        // refunded and asks for confirmation before the request is sent.
+        <Link
+          href={userRoutes.accountBookingCancel(booking.reference)}
+          className={`${textButtonClass} mt-1`}
+        >
+          Cancel booking
+        </Link>
+      ) : null}
     </Card>
   );
 }
