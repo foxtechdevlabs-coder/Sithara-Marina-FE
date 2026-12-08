@@ -27,6 +27,8 @@ export const siteConfig = {
   /** The client's service name, as it appears in structured data. */
   serviceType: "Yacht Rental Service",
   instagram: "https://www.instagram.com/sitharamarina",
+  /** A WhatsApp chat with the business number above (wa.me takes it without the +). */
+  whatsapp: "https://wa.me/918971984564",
   /** The Google Business Profile (knowledge-graph entity /g/11zcgqy1fk), tracking parameters removed. */
   googleBusinessProfile: "https://www.google.com/search?kgmid=/g/11zcgqy1fk",
   sameAs: [
