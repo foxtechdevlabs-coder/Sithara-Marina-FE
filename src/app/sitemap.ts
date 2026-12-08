@@ -43,29 +43,17 @@ async function loadPublishedPages(): Promise<ContentPageLink[]> {
  * Technical XML sitemap: the indexable public routes, plus one entry per
  * published yacht at its detail page (`/yachts/{slug}`). If the yacht catalogue
  * cannot be read, the static entries are still served; no yacht is invented.
+ *
+ * No `lastModified`: the API gives no update dates, and a date that is always
+ * the current time teaches search engines to ignore the field. Add it once the
+ * backend returns a real `updated_at`.
  */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const now = new Date();
-
   const staticEntries: MetadataRoute.Sitemap = [
-    {
-      url: `${SITE_URL}`,
-      lastModified: now,
-      changeFrequency: "weekly",
-      priority: 1.0,
-    },
-    {
-      url: `${SITE_URL}/yachts`,
-      lastModified: now,
-      changeFrequency: "weekly",
-      priority: 0.9,
-    },
-    {
-      url: `${SITE_URL}/plan-your-charter`,
-      lastModified: now,
-      changeFrequency: "monthly",
-      priority: 0.8,
-    },
+    { url: `${SITE_URL}`, changeFrequency: "weekly", priority: 1.0 },
+    { url: `${SITE_URL}${userRoutes.yachts}`, changeFrequency: "weekly", priority: 0.9 },
+    { url: `${SITE_URL}${userRoutes.planCharter}`, changeFrequency: "monthly", priority: 0.8 },
+    { url: `${SITE_URL}${userRoutes.privacy}`, changeFrequency: "yearly", priority: 0.3 },
   ];
 
   const pagesRequest = loadPublishedPages();
@@ -85,7 +73,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     const url = `${SITE_URL}${userRoutes.yacht(yacht.slug)}`;
     if (seen.has(url)) continue;
     seen.add(url);
-    yachtEntries.push({ url, lastModified: now, changeFrequency: "weekly", priority: 0.8 });
+    yachtEntries.push({ url, changeFrequency: "weekly", priority: 0.8 });
   }
 
   const pageEntries: MetadataRoute.Sitemap = [];
@@ -93,7 +81,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     const url = `${SITE_URL}${userRoutes.contentPage(page.slug)}`;
     if (seen.has(url)) continue;
     seen.add(url);
-    pageEntries.push({ url, lastModified: now, changeFrequency: "monthly", priority: 0.6 });
+    pageEntries.push({ url, changeFrequency: "monthly", priority: 0.6 });
   }
 
   return [...staticEntries, ...yachtEntries, ...pageEntries];

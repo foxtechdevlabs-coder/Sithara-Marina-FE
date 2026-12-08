@@ -16,7 +16,11 @@ import { JourneyCtaSection } from "@/features/user/home/components/journey-cta-s
 import { KeralaLineArt } from "@/features/user/home/components/kerala-line-art";
 import { toShowcaseSlides, type ShowcaseSlide } from "@/features/user/home/utils/spin-showcase";
 import { pageMetadata } from "@/lib/page-metadata";
-import { generateFaqSchema, generateLocalBusinessSchema } from "@/lib/seo-schema";
+import {
+  generateFaqSchema,
+  generateLocalBusinessSchema,
+  generateWebSiteSchema,
+} from "@/lib/seo-schema";
 import {
   CONTENT_REVALIDATE_SECONDS,
   getHomeContent,
@@ -75,6 +79,7 @@ export default async function HomePage() {
 
   return (
     <>
+      <JsonLd data={generateWebSiteSchema()} id="website-schema" />
       <JsonLd data={generateLocalBusinessSchema()} id="business-schema" />
       {faqs.length > 0 && <JsonLd data={generateFaqSchema(faqs)} id="home-faq-schema" />}
       {/* Footer links like "/#journal-heading" land on their section below the header. */}

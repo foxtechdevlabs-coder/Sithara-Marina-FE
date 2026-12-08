@@ -2,11 +2,13 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 
+import { JsonLd } from "@/components/seo/JsonLd";
 import YachtDetails from "@/components/user/YachtDetails";
 import { userRoutes } from "@/constants/routes";
 import { yachtShareDescription, yachtShareTitle } from "@/features/user/yachts/utils/yacht-share";
 import { todayIn, toYachtDetails } from "@/features/user/yachts/utils/yacht-view";
 import { pageMetadata } from "@/lib/page-metadata";
+import { generateBreadcrumbSchema, generateYachtSchema } from "@/lib/seo-schema";
 import { isApiError } from "@/services/http/api-error";
 import { getYacht, listYachts, type YachtCard } from "@/services/user/yachts.service";
 
@@ -88,9 +90,29 @@ export default async function YachtDetailPage({ params }: PageProps<"/yachts/[ya
   const [yacht, related] = await Promise.all([loadYacht(yachtId), loadRelated()]);
 
   return (
-    <YachtDetails
-      yacht={toYachtDetails(yacht, related)}
-      initialMonth={todayIn(FIRST_MONTH_TIMEZONE).slice(0, 7)}
-    />
+    <>
+      <JsonLd
+        id="yacht-schema"
+        data={generateYachtSchema({
+          slug: yacht.slug,
+          name: yacht.name,
+          description: yachtShareDescription(yacht),
+          startingPriceMinor: yacht.starting_price,
+          currency: yacht.currency,
+        })}
+      />
+      <JsonLd
+        id="yacht-breadcrumb-schema"
+        data={generateBreadcrumbSchema([
+          { name: "Home", url: userRoutes.home },
+          { name: "Our Yachts", url: userRoutes.yachts },
+          { name: yacht.name, url: userRoutes.yacht(yacht.slug) },
+        ])}
+      />
+      <YachtDetails
+        yacht={toYachtDetails(yacht, related)}
+        initialMonth={todayIn(FIRST_MONTH_TIMEZONE).slice(0, 7)}
+      />
+    </>
   );
 }

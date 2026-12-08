@@ -1,4 +1,5 @@
 import { siteConfig } from "@/config/site";
+import { DEFAULT_SHARE_IMAGE } from "@/lib/page-metadata";
 
 export interface BreadcrumbItem {
   name: string;
@@ -11,16 +12,22 @@ export interface FaqItem {
 }
 
 export interface YachtSchemaData {
-  id: string;
+  /** The yacht's URL segment: its page is `/yachts/{slug}`. */
+  slug: string;
   name: string;
   description: string;
-  image: string;
-  ratePerDay?: number;
-  lengthMetres?: number;
-  guests?: number;
-  suites?: number;
-  area?: string;
+  /** The starting price the page shows, in minor units (paise); null when none is published. */
+  startingPriceMinor: number | null;
+  currency: string;
 }
+
+export interface FleetListItem {
+  slug: string;
+  name: string;
+}
+
+/** Absolute URL of a yacht's page, the same as its canonical. */
+const yachtUrl = (slug: string) => `${siteConfig.url}/yachts/${encodeURIComponent(slug)}`;
 
 /**
  * The business (LocalBusiness, a kind of Organization) with only the
@@ -33,6 +40,7 @@ export function generateLocalBusinessSchema() {
     name: siteConfig.name,
     url: siteConfig.url,
     logo: siteConfig.logo,
+    image: new URL(DEFAULT_SHARE_IMAGE.url, siteConfig.url).href,
     description: siteConfig.description,
     address: {
       "@type": "PostalAddress",
@@ -41,6 +49,30 @@ export function generateLocalBusinessSchema() {
     telephone: siteConfig.telephone,
     email: siteConfig.email,
     sameAs: [...siteConfig.sameAs],
+    areaServed: { "@type": "City", name: siteConfig.address.addressLocality },
+    makesOffer: {
+      "@type": "Offer",
+      itemOffered: {
+        "@type": "Service",
+        name: siteConfig.serviceType,
+        serviceType: siteConfig.serviceType,
+        areaServed: { "@type": "City", name: siteConfig.address.addressLocality },
+      },
+    },
+  };
+}
+
+/**
+ * The website itself, which Google reads for the site name shown in results.
+ * No SearchAction: Google retired the sitelinks search box in 2024.
+ */
+export function generateWebSiteSchema() {
+  return {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    name: siteConfig.name,
+    url: `${siteConfig.url}/`,
+    publisher: { "@type": "Organization", name: siteConfig.name, url: siteConfig.url },
   };
 }
 
@@ -80,52 +112,58 @@ export function generateBreadcrumbSchema(items: BreadcrumbItem[]) {
 }
 
 /**
- * Product/Service schema for individual yacht charters.
+ * A yacht charter, from the yacht's own data only. With a published starting
+ * price it is a Product with that price as its Offer (the same "from" price the
+ * page shows, so the markup matches the page); without one it is a Service,
+ * since Google treats a Product with no offer as an invalid item. No image: the
+ * backend's photo links expire after an hour, and no availability is claimed.
  */
-export function generateYachtProductSchema(yacht: YachtSchemaData) {
-  const yachtUrl = `${siteConfig.url}/yachts/${yacht.id}`;
-  const imageUrl = yacht.image.startsWith("http") ? yacht.image : `${siteConfig.url}${yacht.image}`;
+export function generateYachtSchema(yacht: YachtSchemaData) {
+  const url = yachtUrl(yacht.slug);
+  const base = {
+    "@context": "https://schema.org",
+    "@id": `${url}#yacht`,
+    name: `${yacht.name} Yacht Charter`,
+    description: yacht.description,
+    url,
+    brand: { "@type": "Brand", name: siteConfig.name },
+  };
+
+  if (yacht.startingPriceMinor === null || yacht.startingPriceMinor <= 0) {
+    return {
+      ...base,
+      "@type": "Service",
+      serviceType: siteConfig.serviceType,
+      provider: { "@type": "LocalBusiness", name: siteConfig.name, url: siteConfig.url },
+      areaServed: siteConfig.address.addressLocality,
+    };
+  }
 
   return {
-    "@context": "https://schema.org",
-    "@type": ["Product", "Service"],
-    "@id": `${yachtUrl}/#yacht`,
-    name: `${yacht.name} — Luxury Yacht Charter`,
-    description: yacht.description,
-    url: yachtUrl,
-    image: imageUrl,
-    brand: {
-      "@type": "Brand",
-      name: siteConfig.name,
+    ...base,
+    "@type": "Product",
+    offers: {
+      "@type": "Offer",
+      price: (yacht.startingPriceMinor / 100).toFixed(2),
+      priceCurrency: yacht.currency,
+      url,
+      seller: { "@type": "Organization", name: siteConfig.name },
     },
-    offers: yacht.ratePerDay
-      ? {
-          "@type": "Offer",
-          price: yacht.ratePerDay,
-          priceCurrency: "INR",
-          priceValidUntil: "2027-12-31",
-          availability: "https://schema.org/InStock",
-          url: yachtUrl,
-        }
-      : undefined,
   };
 }
 
-/**
- * ItemList schema for fleet showcase.
- */
-export function generateFleetItemListSchema(yachts: readonly YachtSchemaData[]) {
+/** The published fleet, in catalogue order, each item linking to its yacht page. */
+export function generateFleetItemListSchema(yachts: readonly FleetListItem[]) {
   return {
     "@context": "https://schema.org",
     "@type": "ItemList",
-    name: "Sithara Marina Luxury Fleet Collection",
-    description: "Private luxury yachts and houseboats available for charter in Kerala and beyond.",
+    name: `${siteConfig.name} yachts for charter`,
+    numberOfItems: yachts.length,
     itemListElement: yachts.map((yacht, index) => ({
       "@type": "ListItem",
       position: index + 1,
-      url: `${siteConfig.url}/yachts/${yacht.id}`,
+      url: yachtUrl(yacht.slug),
       name: yacht.name,
-      description: yacht.description,
     })),
   };
 }

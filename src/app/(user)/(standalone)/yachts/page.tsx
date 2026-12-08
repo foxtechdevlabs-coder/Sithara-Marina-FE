@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { JsonLd } from "@/components/seo/JsonLd";
 import { YachtListing } from "@/components/user/YachtListing";
 import {
   YACHTS_PER_PAGE,
@@ -10,6 +11,7 @@ import {
 } from "@/components/user/yacht-search";
 import { userRoutes } from "@/constants/routes";
 import { pageMetadata } from "@/lib/page-metadata";
+import { generateFleetItemListSchema } from "@/lib/seo-schema";
 import { isApiError } from "@/services/http/api-error";
 import { getYachtFilters, listYachts, type YachtCard } from "@/services/user/yachts.service";
 
@@ -68,14 +70,20 @@ export default async function YachtsPage({ searchParams }: PageProps<"/yachts">)
   ]);
 
   return (
-    <YachtListing
-      // A server navigation (e.g. to another page of results) starts afresh.
-      key={`${query}|${page}`}
-      initialQuery={query}
-      initialResult={listed.result}
-      initialFailure={listed.failure}
-      catalogue={catalogue}
-      options={options}
-    />
+    <>
+      {/* The whole published fleet, whatever the filters: every view canonicalises to /yachts. */}
+      {catalogue && catalogue.length > 0 && (
+        <JsonLd id="fleet-schema" data={generateFleetItemListSchema(catalogue)} />
+      )}
+      <YachtListing
+        // A server navigation (e.g. to another page of results) starts afresh.
+        key={`${query}|${page}`}
+        initialQuery={query}
+        initialResult={listed.result}
+        initialFailure={listed.failure}
+        catalogue={catalogue}
+        options={options}
+      />
+    </>
   );
 }

@@ -34,6 +34,13 @@ export const TWITTER_DEFAULTS = {
   card: "summary_large_image",
 } as const;
 
+/**
+ * For pages with nothing to rank (sign-in, password, email verification,
+ * checkout): kept out of search results. These must stay crawlable in
+ * robots.txt, or crawlers never read this tag.
+ */
+export const NO_INDEX = { index: false, follow: false } as const;
+
 interface PageMetadataInput {
   /** The page title; the root layout's template adds " | Sithara Marina". */
   title: string;

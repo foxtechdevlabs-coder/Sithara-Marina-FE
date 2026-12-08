@@ -115,9 +115,21 @@ const present = (label: string, value: string | number | null) =>
   value === null || value === "" ? [] : [{ label, value: String(value) }];
 
 export function toYachtDetails(yacht: YachtDetail, related: YachtCard[]): YachtDetailsData {
-  const photos = [...yacht.photos]
-    .sort((a, b) => a.sort_order - b.sort_order)
-    .map((photo, index) => ({ src: photo.url, alt: `${yacht.name}, photo ${index + 1}` }));
+  const photos = [...yacht.photos].sort((a, b) => a.sort_order - b.sort_order);
+  // The backend stores no photo captions, so the text comes from the yacht's
+  // own details: the hero describes the yacht, and each gallery photo is unique.
+  const kind = (yacht.type ?? "yacht").toLowerCase();
+  const article = /^[aeiou]/.test(kind) ? "an" : "a";
+  // The backend may store the city in lower case ("kochi").
+  const city = yacht.departure_city?.replace(/\b\w/g, (letter) => letter.toUpperCase());
+  const from = city ? ` from ${city}` : "";
+  const heroImage = photos[0]
+    ? { src: photos[0].url, alt: `${yacht.name}, ${article} ${kind} for private charter${from}` }
+    : null;
+  const gallery = photos.map((photo, index) => ({
+    src: photo.url,
+    alt: `On board ${yacht.name}: photo ${index + 1} of ${photos.length}`,
+  }));
   const regions = yacht.cruising_regions.join(" · ");
   const hours = yacht.opens_at && yacht.closes_at ? `${yacht.opens_at} – ${yacht.closes_at}` : null;
 
@@ -135,7 +147,7 @@ export function toYachtDetails(yacht: YachtDetail, related: YachtCard[]): YachtD
     bookingMode: yacht.booking_mode,
     region: regions || yacht.departure_city,
     intro: yacht.card_tagline,
-    heroImage: photos[0] ?? null,
+    heroImage,
     stats: [
       ...(yacht.length_ft === null
         ? []
@@ -159,7 +171,7 @@ export function toYachtDetails(yacht: YachtDetail, related: YachtCard[]): YachtD
       ...present("Built", yacht.built_year),
       ...present("Refitted", yacht.refit_year),
     ],
-    gallery: photos,
+    gallery,
     inclusions: yacht.inclusions,
     departurePoints: yacht.departure_points,
     crew: yacht.crew,

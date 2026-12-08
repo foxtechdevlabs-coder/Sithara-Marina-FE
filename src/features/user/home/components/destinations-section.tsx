@@ -18,7 +18,7 @@ const DESTINATIONS = [
     description: "Palm-lined waterways, quiet villages, and the luxury of slowing down.",
     duration: "3–5 nights",
     season: "October – March",
-    image: "/images/home/ee3baf285fd2df3e8d025c83a33e9e172cfa59d9.png",
+    image: "/images/home/destination-kerala-backwaters.png",
     imageAlt: "A white motor yacht cruising palm-lined Kerala backwaters at sunset",
   },
 ] as const;

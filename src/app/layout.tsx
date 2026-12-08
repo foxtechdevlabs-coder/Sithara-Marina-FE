@@ -11,6 +11,21 @@ import { siteConfig, SITE_URL } from "@/config/site";
 import { BRAND_NAME } from "@/constants/brand";
 import { DEFAULT_SHARE_IMAGE, OPEN_GRAPH_DEFAULTS, TWITTER_DEFAULTS } from "@/lib/page-metadata";
 
+/**
+ * Search Console (Google) and Webmaster Tools (Bing) ownership tags, only when
+ * their codes are configured (see .env.example). Server-only values, read when
+ * this layout is prerendered.
+ */
+function searchEngineVerification(): Metadata["verification"] {
+  const google = process.env.GOOGLE_SITE_VERIFICATION?.trim();
+  const bing = process.env.BING_SITE_VERIFICATION?.trim();
+  if (!google && !bing) return undefined;
+  return {
+    ...(google ? { google } : {}),
+    ...(bing ? { other: { "msvalidate.01": bing } } : {}),
+  };
+}
+
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
@@ -40,6 +55,7 @@ export const metadata: Metadata = {
     description: siteConfig.description,
     images: [{ url: DEFAULT_SHARE_IMAGE.url, alt: DEFAULT_SHARE_IMAGE.alt }],
   },
+  verification: searchEngineVerification(),
   robots: {
     index: true,
     follow: true,

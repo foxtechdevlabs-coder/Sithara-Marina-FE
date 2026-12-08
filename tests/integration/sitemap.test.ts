@@ -44,22 +44,27 @@ describe("sitemap", () => {
       const page = new URL(url).searchParams.get("page") ?? "1";
       pages.push(page);
       const items =
-        page === "1" ? Array.from({ length: 100 }, (_, i) => card(`yacht-${i}`)) : [card("last-one")];
+        page === "1"
+          ? Array.from({ length: 100 }, (_, i) => card(`yacht-${i}`))
+          : [card("last-one")];
       return new Response(JSON.stringify({ items, total: 101, page: Number(page), limit: 100 }));
     });
 
     const entries = await (await load())();
     const urls = entries.map((entry) => entry.url);
 
-    expect(urls.slice(0, 3)).toEqual([
+    expect(urls.slice(0, 4)).toEqual([
       "https://site.test",
       "https://site.test/yachts",
       "https://site.test/plan-your-charter",
+      "https://site.test/privacy",
     ]);
     expect(urls).toContain("https://site.test/yachts/yacht-0");
     expect(urls).toContain("https://site.test/yachts/last-one");
-    expect(urls).toHaveLength(3 + 101);
+    expect(urls).toHaveLength(4 + 101);
     expect(pages).toEqual(["1", "2"]);
+    // The API gives no update dates, so none is invented.
+    expect(entries.every((entry) => entry.lastModified === undefined)).toBe(true);
   });
 
   it("keeps only one entry per yacht URL and encodes slugs", async () => {
@@ -67,12 +72,17 @@ describe("sitemap", () => {
       new URL(url).pathname === "/content/home"
         ? homeContent([])
         : new Response(
-            JSON.stringify({ items: [card("a b"), card("a b"), card("c")], total: 3, page: 1, limit: 100 }),
+            JSON.stringify({
+              items: [card("a b"), card("a b"), card("c")],
+              total: 3,
+              page: 1,
+              limit: 100,
+            }),
           ),
     );
     const urls = (await (await load())()).map((entry) => entry.url);
     expect(urls.filter((url) => url === "https://site.test/yachts/a%20b")).toHaveLength(1);
-    expect(urls).toHaveLength(5);
+    expect(urls).toHaveLength(6);
   });
 
   it("adds every published content page, by slug", async () => {
@@ -89,6 +99,7 @@ describe("sitemap", () => {
       "https://site.test",
       "https://site.test/yachts",
       "https://site.test/plan-your-charter",
+      "https://site.test/privacy",
       "https://site.test/pages/our-story",
       "https://site.test/pages/terms%20%26%20more",
     ]);
@@ -103,6 +114,7 @@ describe("sitemap", () => {
       "https://site.test",
       "https://site.test/yachts",
       "https://site.test/plan-your-charter",
+      "https://site.test/privacy",
     ]);
   });
 });

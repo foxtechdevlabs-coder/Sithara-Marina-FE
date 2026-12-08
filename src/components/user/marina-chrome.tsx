@@ -3,8 +3,10 @@ import Image from "next/image";
 import Link from "next/link";
 import type { Route } from "next";
 import type { CSSProperties, ReactNode } from "react";
+import { preconnect } from "react-dom";
 
 import { SectionLink } from "@/components/user/section-link";
+import { siteConfig } from "@/config/site";
 import { userRoutes } from "@/constants/routes";
 import { gmailComposeUrl } from "@/lib/gmail-compose";
 
@@ -32,7 +34,15 @@ const exploreLinks: { label: string; href?: Route }[] = [
   { label: "Get in touch", href: userRoutes.planCharter },
 ];
 /** A footer link: home page sections scroll into place; anything else is a normal link. */
-function FooterLink({ href, className, children }: { href: Route; className?: string; children: ReactNode }) {
+function FooterLink({
+  href,
+  className,
+  children,
+}: {
+  href: Route;
+  className?: string;
+  children: ReactNode;
+}) {
   return href.startsWith("/#") ? (
     <SectionLink href={href} className={className}>
       {children}
@@ -56,6 +66,10 @@ const placeLinks: { label: string; href?: Route }[] = [
 
 /** Switzer (Fontshare) and Instrument Serif (Google Fonts). React 19 hoists these into <head>. */
 export function MarinaFonts() {
+  // The stylesheets name font files on these hosts: connecting early takes the
+  // connection setup off the text's first paint (LCP).
+  preconnect("https://cdn.fontshare.com", { crossOrigin: "anonymous" });
+  preconnect("https://fonts.gstatic.com", { crossOrigin: "anonymous" });
   return (
     <>
       <link
@@ -104,7 +118,10 @@ export function MarinaFooter() {
         <div className="mt-[60px] grid grid-cols-2 items-start gap-x-6 gap-y-14 text-center lg:flex lg:flex-row lg:items-center lg:justify-center lg:gap-[90px]">
           <nav aria-label="Explore" className="order-2 lg:order-1 lg:w-[200px]">
             <p className="text-[13px] leading-[18px]">
-              <FooterLink href={userRoutes.homeSection("astra-way-heading")} className="hover:text-white/80">
+              <FooterLink
+                href={userRoutes.homeSection("astra-way-heading")}
+                className="hover:text-white/80"
+              >
                 Explore Astra
               </FooterLink>
             </p>
@@ -167,8 +184,8 @@ export function MarinaFooter() {
 
         <div className="mt-[72px] flex flex-wrap items-center justify-center gap-x-[35px] gap-y-3 text-[16px] leading-[24px] text-white/85 sm:text-[18px] lg:mt-[126px]">
           <span>Karuvelipady, Thoppumpady, Kochi, Kerala 682005</span>
-          <a href="tel:+918971984564" className="hover:text-white">
-            +918971984564
+          <a href={`tel:${siteConfig.telephone}`} className="hover:text-white">
+            {siteConfig.telephoneDisplay}
           </a>
           {/* Gmail in the browser: a mailto: link opens nothing on a computer
               without an email app set up (common on Windows). */}
@@ -184,7 +201,7 @@ export function MarinaFooter() {
         </div>
         <div className="mt-[46px] flex justify-center gap-[35px] text-[14px] leading-[20px] text-white/80">
           <a
-            href="https://www.instagram.com/sitharamarina"
+            href={siteConfig.instagram}
             target="_blank"
             rel="noopener noreferrer"
             aria-label="Sithara Marina on Instagram (opens in a new tab)"
